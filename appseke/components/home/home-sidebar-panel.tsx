@@ -101,7 +101,7 @@ export function HomeSidebarPanel({
           />
 
           {showAvailability ? (
-            <HomeProfessionalAvailability userId={userId} />
+            <HomeProfessionalAvailability />
           ) : null}
 
           {showMetrics && accountRole ? (

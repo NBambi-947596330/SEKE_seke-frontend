@@ -36,19 +36,12 @@ export function RegisterEmailExistsDialog({
           <div className="mb-1 flex size-11 items-center justify-center rounded-full bg-amber-50 text-amber-600">
             <MailWarning className="size-5" aria-hidden />
           </div>
-          <DialogTitle>Este e-mail já tem conta</DialogTitle>
+          <DialogTitle>Não foi possível criar a conta</DialogTitle>
           <DialogDescription className="text-left leading-relaxed">
-            {trimmedEmail ? (
-              <>
-                O endereço{" "}
-                <span className="font-medium text-foreground">{trimmedEmail}</span> já
-                está associado a uma conta no Seke.
-              </>
-            ) : (
-              <>Este e-mail já está associado a uma conta no Seke.</>
-            )}{" "}
-            Se for seu, faça login para continuar. Caso contrário, registe-se com
-            outro e-mail.
+            O e-mail{" "}
+            <span className="font-medium text-foreground">{trimmedEmail}</span> ou
+            o telefone indicado pode já estar associado a uma conta. Se já tem
+            conta, faça login. Caso contrário, registe-se com outros dados.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="flex flex-row justify-end gap-3">
@@ -58,7 +51,7 @@ export function RegisterEmailExistsDialog({
             size="sm"
             onClick={onUseAnotherEmail}
           >
-            Usar outro e-mail
+            Usar outros dados
           </Button>
           <Button type="button" size="sm" onClick={onGoToLogin}>
             Ir para login

@@ -3,6 +3,7 @@ import {
   SettingsRow,
   SettingsSectionCard,
 } from "@/components/settings/settings-ui"
+import { AccountDangerZone } from "@/components/settings/account-danger-zone"
 
 export default function PrivacidadeSettingsPage() {
   return (
@@ -15,7 +16,6 @@ export default function PrivacidadeSettingsPage() {
       <SettingsSectionCard title="Dados pessoais">
         <div className="flex flex-col gap-2 py-2">
           <SettingsRow label="Descarregar os meus dados" hint="Em breve" />
-          <SettingsRow label="Solicitar eliminação da conta" hint="Em breve" />
         </div>
       </SettingsSectionCard>
 
@@ -25,6 +25,8 @@ export default function PrivacidadeSettingsPage() {
           <SettingsRow label="Partilha de dados com parceiros" hint="Em breve" />
         </div>
       </SettingsSectionCard>
+
+      <AccountDangerZone />
     </div>
   )
 }

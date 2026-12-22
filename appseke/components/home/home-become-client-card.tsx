@@ -1,48 +1,27 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useState } from "react"
 import { ShoppingBag } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/toaster"
+import { addRole } from "@/lib/auth-client"
 
-interface HomeBecomeClientCardProps {
-  userId: string | null
-}
-
-export function HomeBecomeClientCard({ userId }: HomeBecomeClientCardProps) {
+/** Para contas só com o papel profissional. */
+export function HomeBecomeClientCard({ onActivated }: { onActivated: () => void }) {
   const [loading, setLoading] = useState(false)
-  const [done, setDone] = useState(false)
   const toast = useToast()
 
-  const handleActivate = useCallback(async () => {
-    if (!userId || loading || done) return
+  const handleActivate = async () => {
     setLoading(true)
-    try {
-      const token = window.sessionStorage.getItem("auth_token")
-      if (!token) return
-      const res = await fetch("/api/client/profile", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ user_id: userId }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        toast.error(data?.message || "Não foi possível activar o perfil de cliente.")
-        return
-      }
-      setDone(true)
-      toast.success("Perfil de cliente activado. Agora também podes solicitar serviços.")
-    } catch {
-      toast.error("Erro de conexão. Tente novamente mais tarde.")
-    } finally {
-      setLoading(false)
+    const result = await addRole("client")
+    setLoading(false)
+    if (!result.success) {
+      toast.error(result.error)
+      return
     }
-  }, [userId, loading, done, toast])
-
-  if (done) return null
+    toast.success("Perfil de cliente ativado e em uso.")
+    onActivated()
+  }
 
   return (
     <div className="rounded-xl border border-border bg-card p-5">
@@ -55,18 +34,18 @@ export function HomeBecomeClientCard({ userId }: HomeBecomeClientCardProps) {
             Quer também ser cliente?
           </h3>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Active o perfil de cliente para contratar serviços.
+            Ative o perfil de cliente para contratar serviços.
           </p>
         </div>
       </div>
       <Button
         type="button"
-        onClick={handleActivate}
+        onClick={() => void handleActivate()}
         disabled={loading}
         size="sm"
         className="w-full"
       >
-        {loading ? "A activar..." : "Activar perfil de cliente"}
+        {loading ? "A ativar…" : "Ativar perfil de cliente"}
       </Button>
     </div>
   )

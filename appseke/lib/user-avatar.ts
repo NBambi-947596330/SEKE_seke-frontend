@@ -6,15 +6,7 @@ export const USER_AVATAR_PLACEHOLDER = "/user.svg"
 export function resolveUserAvatarUrl(url: string | null | undefined): string {
   const t = typeof url === "string" ? url.trim() : ""
   if (!t) return USER_AVATAR_PLACEHOLDER
-
-  // Bases de dados antigas podem guardar apenas o caminho do objeto
-  // (`id_client/…/profile/avatar.webp`); converter para a URL pública.
-  if (isStorageObjectPath(t)) {
-    const publicUrl = buildPublicStorageUrl(t)
-    if (publicUrl) return publicUrl
-  }
-
-  return t
+  return isStorageObjectPath(t) ? buildPublicStorageUrl(t) : t
 }
 
 /** Para `next/image` em avatares (SVG local + URLs remotas / data) */

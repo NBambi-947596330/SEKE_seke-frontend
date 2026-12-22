@@ -5,6 +5,7 @@ import { ImagePlus, Loader2, MapPin, Send } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { ACCEPTED_IMAGES } from "@/lib/storage-client";
 import { cn } from "@/lib/utils";
 
 interface ChatComposerProps {
@@ -92,7 +93,7 @@ export default function ChatComposer({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept={ACCEPTED_IMAGES}
             className="hidden"
             onChange={(e) => void handleFileChange(e.target.files?.[0])}
           />

@@ -17,12 +17,6 @@ import type { ChatConversation } from "@/types/chat";
 const POLL_MS = 60_000;
 const PREVIEW_LIMIT = 5;
 
-function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  const token = window.sessionStorage.getItem("auth_token");
-  return token && token.trim() ? token : null;
-}
-
 interface ItemChatWidgetProps {
   /** Número de mensagens não lidas (badge no bubble). Se omitido, é calculado pela API. */
   unreadCount?: number;
@@ -55,11 +49,9 @@ export default function ItemChatWidget({
   const unreadSnapshotRef = useRef<Map<string, number> | null>(null);
 
   const load = useCallback(async (mode: "full" | "silent" = "silent") => {
-    const token = getStoredToken();
-    if (!token) return;
     if (mode === "full") setLoading(true);
     try {
-      const result = await listConversations(token, { limit: PREVIEW_LIMIT });
+      const result = await listConversations({ limit: PREVIEW_LIMIT });
       if (result.success) {
         const next = result.data.conversations.slice(0, PREVIEW_LIMIT);
         const snapshot = new Map(
@@ -88,7 +80,9 @@ export default function ItemChatWidget({
   useEffect(() => {
     if (!isAuthenticated) return;
     void load("silent");
-    const id = window.setInterval(() => void load("silent"), POLL_MS);
+    const id = window.setInterval(() => {
+      if (!document.hidden) void load("silent");
+    }, POLL_MS);
     return () => window.clearInterval(id);
   }, [isAuthenticated, load]);
 

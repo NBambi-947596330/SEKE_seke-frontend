@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useState } from "react"
+import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -10,12 +11,15 @@ import {
   SettingsSectionCard,
 } from "@/components/settings/settings-ui"
 import { useToast } from "@/components/ui/toaster"
-import { changeAccountPassword } from "@/lib/auth-client"
+import { changePassword } from "@/lib/auth-client"
 import { useAuth } from "@/lib/use-auth"
+import { validateNewPassword } from "@/lib/validation"
 
 export function SecuritySettingsPage() {
+  const router = useRouter()
   const toast = useToast()
   const { user } = useAuth()
+  const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [saving, setSaving] = useState(false)
@@ -24,12 +28,13 @@ export function SecuritySettingsPage() {
     async (event: React.FormEvent) => {
       event.preventDefault()
 
-      if (!newPassword.trim()) {
-        toast.error("Informe a nova palavra-passe.")
+      if (!currentPassword) {
+        toast.error("Informe a palavra-passe atual.")
         return
       }
-      if (newPassword.length < 6) {
-        toast.error("A nova palavra-passe deve ter pelo menos 6 caracteres.")
+      const problem = validateNewPassword(currentPassword, newPassword)
+      if (problem) {
+        toast.error(problem)
         return
       }
       if (newPassword !== confirmPassword) {
@@ -37,35 +42,17 @@ export function SecuritySettingsPage() {
         return
       }
 
-      const token =
-        typeof window !== "undefined"
-          ? window.sessionStorage.getItem("auth_token")
-          : null
-
-      if (!token) {
-        toast.error("Sessão inválida. Inicie sessão novamente.")
+      setSaving(true)
+      const result = await changePassword(currentPassword, newPassword)
+      setSaving(false)
+      if (!result.success) {
+        toast.error(result.error)
         return
       }
-
-      setSaving(true)
-      try {
-        const result = await changeAccountPassword(token, newPassword)
-
-        if (!result.success) {
-          toast.error(result.error)
-          return
-        }
-
-        toast.success(result.message ?? "Palavra-passe alterada com sucesso.")
-        setNewPassword("")
-        setConfirmPassword("")
-      } catch {
-        toast.error("Erro de ligação. Tente novamente.")
-      } finally {
-        setSaving(false)
-      }
+      toast.success("Palavra-passe alterada. Inicie sessão novamente.")
+      router.replace("/auth/login")
     },
-    [confirmPassword, newPassword, toast]
+    [confirmPassword, currentPassword, newPassword, router, toast]
   )
 
   return (
@@ -101,9 +88,20 @@ export function SecuritySettingsPage() {
 
       <SettingsSectionCard
         title="Alterar palavra-passe"
-        description="Escolha uma palavra-passe forte que não utilize noutros sites."
+        description="Ao alterar, a sessão termina em todos os dispositivos e terá de entrar de novo."
       >
         <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-4 py-2">
+          <div className="space-y-2">
+            <Label htmlFor="current-password">Palavra-passe atual</Label>
+            <PasswordInput
+              id="current-password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              disabled={saving}
+              required
+            />
+          </div>
           <div className="space-y-2">
             <Label htmlFor="new-password">Nova palavra-passe</Label>
             <PasswordInput
@@ -111,7 +109,7 @@ export function SecuritySettingsPage() {
               autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Mínimo 6 caracteres"
+              placeholder="Mínimo 12 caracteres"
               disabled={saving}
               required
             />

@@ -1,9 +1,9 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { signOut } from "next-auth/react"
 import { MessageCircle, User, Settings, LogOut, ChevronDown } from "lucide-react"
 import { DropdownMenu, Avatar } from "radix-ui"
+import { logout } from "@/lib/auth-client"
 import { useAuth } from "@/lib/use-auth"
 import { resolveUserAvatarUrl } from "@/lib/user-avatar"
 
@@ -24,7 +24,7 @@ function getDisplayHandle(name: string, email: string): string {
 
 export function UserMenu() {
   const router = useRouter()
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
 
   if (!user) return null
 
@@ -35,34 +35,8 @@ export function UserMenu() {
   }
 
   const handleLogout = async () => {
-    const token =
-      typeof window !== "undefined"
-        ? sessionStorage.getItem("auth_token")
-        : null
-    const refreshToken =
-      typeof window !== "undefined"
-        ? sessionStorage.getItem("refresh_token")
-        : null
-
-    try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(
-          refreshToken ? { refreshToken } : {}
-        ),
-      })
-    } catch (error) {
-      console.error("Erro ao terminar sessão na API", error)
-    } finally {
-      logout()
-      await signOut({ redirect: false })
-      router.push("/")
-    }
+    await logout()
+    router.push("/")
   }
 
   return (

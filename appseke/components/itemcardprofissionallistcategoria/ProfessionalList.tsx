@@ -1,445 +1,313 @@
-"use client";
+"use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, RefreshCcw } from "lucide-react";
-import ItemlistcategoriaProfissional from "./itemlistcagoriaprofissional";
+import { useEffect, useMemo, useState } from "react"
+import { AlertCircle, RefreshCcw, Search } from "lucide-react"
+import ItemlistcategoriaProfissional from "./itemlistcagoriaprofissional"
+import { ProfessionalCardSkeletonGrid } from "./professional-card-skeleton"
 import ProfessionalListFilters, {
   ProfessionalListFiltersDrawer,
   ProfessionalListFiltersTrigger,
-} from "./professional-list-filters";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { getClientGeolocation, type GeoCoords } from "@/lib/geolocation";
+} from "./professional-list-filters"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { getClientGeolocation, type GeoCoords } from "@/lib/geolocation"
+import { applyProfessionalFilters } from "@/lib/professional-distance"
 import {
-  buildProfessionalCategoryMap,
-  fetchMarketplaceCategories,
-  fetchMarketplaceServices,
-} from "@/lib/marketplace-client";
-import {
-  applyProfessionalFilters,
-  type AvailabilityFilter,
-} from "@/lib/professional-distance";
-import { fetchProfessionals } from "@/lib/professionals-client";
-import type { ProfessionalListItem } from "@/types/professional";
-import type { MarketplaceCategory } from "@/types/marketplace";
-import { ProfessionalCardSkeletonGrid } from "./professional-card-skeleton";
+  fetchProfessionals,
+  sanitizeSearch,
+  searchProfessionals,
+} from "@/lib/professionals-client"
+import type { PublicProfessional } from "@/types/api"
 
-const ITEMS_PER_PAGE = 30;
-const DEFAULT_MAX_DISTANCE_KM = 50;
+const PAGE_SIZE = 50
+const DEFAULT_MAX_DISTANCE_KM = 50
+/** Resultados visíveis a partir dos quais não se pedem mais páginas sozinho. */
+const MIN_VISIBLE = 6
+/** A API permite 30 pedidos por minuto por IP. */
+const MAX_AUTO_PAGES = 10
+const DEBOUNCE_MS = 400
 
-function parseOptionalPrice(value: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const n = Number(trimmed);
-  return Number.isFinite(n) && n >= 0 ? n : null;
+function parsePrice(value: string): number | null {
+  const price = Number(value)
+  return value.trim() && Number.isFinite(price) && price >= 0 ? price : null
 }
 
-function getSessionToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.sessionStorage.getItem("auth_token");
+function useDebounced<T>(value: T): T {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebounced(value), DEBOUNCE_MS)
+    return () => window.clearTimeout(id)
+  }, [value])
+  return debounced
+}
+
+interface Results {
+  /** Pesquisa a que os resultados pertencem. */
+  key: string
+  page: number
+  items: PublicProfessional[]
+  hasMore: boolean
+  error: string | null
 }
 
 export default function ProfessionalList() {
-  const [rawProfessionals, setRawProfessionals] = useState<
-    ProfessionalListItem[]
-  >([]);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [searchText, setSearchText] = useState("")
+  const [category, setCategory] = useState<string | null>(null)
+  const [province, setProvince] = useState("")
+  const [sortByNearest, setSortByNearest] = useState(false)
+  const [maxDistanceKm, setMaxDistanceKm] = useState(DEFAULT_MAX_DISTANCE_KM)
+  const [minPrice, setMinPrice] = useState("")
+  const [maxPrice, setMaxPrice] = useState("")
+  const [onlyAvailable, setOnlyAvailable] = useState(false)
+  const [coords, setCoords] = useState<GeoCoords | null>(null)
+  const [geoLoading, setGeoLoading] = useState(false)
+  const [geoError, setGeoError] = useState<string | null>(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [results, setResults] = useState<Results | null>(null)
+  const [requestedPage, setRequestedPage] = useState({ key: "", page: 1 })
+  const [attempt, setAttempt] = useState(0)
 
-  const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [professionalCategoryIds, setProfessionalCategoryIds] = useState<
-    Map<string, Set<string>>
-  >(new Map());
+  const query = sanitizeSearch(useDebounced(searchText))
+  const maxRate = parsePrice(useDebounced(maxPrice))
+  const isSearch = query.length >= 2
 
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
-    null
-  );
-  const [province, setProvince] = useState("");
-  const [sortByNearest, setSortByNearest] = useState(false);
-  const [maxDistanceKm, setMaxDistanceKm] = useState(DEFAULT_MAX_DISTANCE_KM);
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [availability, setAvailability] = useState<AvailabilityFilter>(null);
-  const [clientCoords, setClientCoords] = useState<GeoCoords | null>(null);
-  const [geoLoading, setGeoLoading] = useState(false);
-  const [geoError, setGeoError] = useState<string | null>(null);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-
-  const parsedMinPrice = useMemo(() => parseOptionalPrice(minPrice), [minPrice]);
-  const parsedMaxPrice = useMemo(() => parseOptionalPrice(maxPrice), [maxPrice]);
+  // Tudo o que vai ao servidor; mudar recomeça na página 1.
+  const key = JSON.stringify([isSearch ? query : "", category, maxRate, onlyAvailable])
+  const page = requestedPage.key === key ? requestedPage.page : 1
 
   useEffect(() => {
-    let cancelled = false;
-    const token = getSessionToken();
+    let cancelled = false
+    void (async () => {
+      const outcome = isSearch
+        ? await searchProfessionals(query, category)
+        : await fetchProfessionals({
+            page,
+            limit: PAGE_SIZE,
+            category,
+            max_rate: maxRate,
+            onlyAvailable,
+          })
+      if (cancelled) return
 
-    void fetchMarketplaceCategories(token ?? undefined).then((result) => {
-      if (cancelled) return;
-      if (result.success) setCategories(result.data);
-      setCategoriesLoading(false);
-    });
-
-    void fetchMarketplaceServices({ token: token ?? undefined }).then(
-      (result) => {
-        if (cancelled) return;
-        if (result.success) {
-          setProfessionalCategoryIds(
-            buildProfessionalCategoryMap(result.data)
-          );
+      setResults((prev) => {
+        const previous = prev?.key === key && page > 1 ? prev.items : []
+        if (!outcome.success) {
+          return { key, page, items: previous, hasMore: false, error: outcome.error }
         }
-      }
-    );
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const refreshClientLocation = useCallback(async () => {
-    setGeoLoading(true);
-    setGeoError(null);
-    const result = await getClientGeolocation();
-    setGeoLoading(false);
-
-    if (result.success) {
-      setClientCoords(result.coords);
-      return result.coords;
-    }
-
-    setClientCoords(null);
-    setGeoError(result.message);
-    return null;
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function run() {
-      const token = getSessionToken();
-      const result = await fetchProfessionals({
-        page,
-        limit: ITEMS_PER_PAGE,
-        token: token ?? undefined,
-        // `category` não é enviado ao servidor: a IAM devolve `category` vazio em
-        // todos os items, portanto filtrar lá devolveria zero resultados.
-        // A categoria continua a ser filtrada no cliente (ver applyProfessionalFilters).
-        province: province.trim() || undefined,
-        max_rate: parsedMaxPrice ?? undefined,
-        is_available: availability != null ? true : undefined,
-        latitude: sortByNearest ? clientCoords?.latitude : undefined,
-        longitude: sortByNearest ? clientCoords?.longitude : undefined,
-        radius_km: sortByNearest ? maxDistanceKm : undefined,
-        sort: sortByNearest ? "distance" : undefined,
-      });
-
-      if (cancelled) return;
-
-      if (result.success) {
-        const { professionals: items, total_pages } = result.data;
-        setRawProfessionals((prev) => (page === 1 ? items : [...prev, ...items]));
-        setTotalPages(total_pages);
-        setError(null);
-      } else {
-        setError(result.error);
-        if (page === 1) {
-          setRawProfessionals([]);
+        const incoming = Array.isArray(outcome.data)
+          ? outcome.data
+          : outcome.data.professionals
+        const known = new Set(previous.map((item) => item.id))
+        return {
+          key,
+          page,
+          items: [...previous, ...incoming.filter((item) => !known.has(item.id))],
+          hasMore: Array.isArray(outcome.data) ? false : outcome.data.hasMore,
+          error: null,
         }
-      }
-
-      setIsLoading(false);
-      setIsLoadingMore(false);
-    }
-
-    void run();
+      })
+    })()
     return () => {
-      cancelled = true;
-    };
-  }, [
-    page,
-    reloadKey,
-    selectedCategoryId,
-    province,
-    sortByNearest,
-    clientCoords,
-    maxDistanceKm,
-    parsedMaxPrice,
-    availability,
-  ]);
+      cancelled = true
+    }
+  }, [key, page, isSearch, query, category, maxRate, onlyAvailable, attempt])
+
+  const current = results?.key === key ? results : null
+  const loading = !current || current.page !== page
 
   const professionals = useMemo(
     () =>
-      applyProfessionalFilters({
-        items: rawProfessionals,
-        categoryId: selectedCategoryId,
+      applyProfessionalFilters(current?.items ?? [], {
+        category,
         province,
-        clientCoords: sortByNearest ? clientCoords : null,
-        sortByNearest,
+        minPrice: parsePrice(minPrice),
+        maxPrice: parsePrice(maxPrice),
+        onlyAvailable,
+        near: sortByNearest ? coords : null,
         maxDistanceKm,
-        professionalCategoryIds,
-        minPrice: parsedMinPrice,
-        maxPrice: parsedMaxPrice,
-        availability,
       }),
     [
-      rawProfessionals,
-      selectedCategoryId,
+      current,
+      category,
       province,
+      minPrice,
+      maxPrice,
+      onlyAvailable,
       sortByNearest,
-      clientCoords,
+      coords,
       maxDistanceKm,
-      professionalCategoryIds,
-      parsedMinPrice,
-      parsedMaxPrice,
-      availability,
     ]
-  );
+  )
 
-  const hasActiveFilters =
-    selectedCategoryId !== null ||
-    province.trim() !== "" ||
-    sortByNearest ||
-    parsedMinPrice != null ||
-    parsedMaxPrice != null ||
-    availability != null;
+  // Os filtros locais podem esvaziar uma página: continuar a procurar.
+  const needsMore =
+    !loading &&
+    !!current?.hasMore &&
+    professionals.length < MIN_VISIBLE &&
+    page < MAX_AUTO_PAGES
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (needsMore) setRequestedPage({ key, page: page + 1 })
+  }, [needsMore, key, page])
 
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (selectedCategoryId !== null) count += 1;
-    if (province.trim() !== "") count += 1;
-    if (sortByNearest) count += 1;
-    if (parsedMinPrice != null) count += 1;
-    if (parsedMaxPrice != null) count += 1;
-    if (availability != null) count += 1;
-    return count;
-  }, [
-    selectedCategoryId,
-    province,
+  const refreshLocation = async () => {
+    setGeoLoading(true)
+    setGeoError(null)
+    const result = await getClientGeolocation()
+    setGeoLoading(false)
+    setCoords(result.success ? result.coords : null)
+    if (!result.success) setGeoError(result.message)
+  }
+
+  const activeFilterCount = [
+    category !== null,
+    province.trim() !== "",
     sortByNearest,
-    parsedMinPrice,
-    parsedMaxPrice,
-    availability,
-  ]);
+    parsePrice(minPrice) !== null,
+    parsePrice(maxPrice) !== null,
+    onlyAvailable,
+  ].filter(Boolean).length
 
-  const hasMore = page < totalPages;
-
-  const handleLoadMore = useCallback(() => {
-    setIsLoadingMore(true);
-    setPage((prev) => prev + 1);
-  }, []);
-
-  const handleRetry = useCallback(() => {
-    setError(null);
-    setPage(1);
-    setRawProfessionals([]);
-    setIsLoading(true);
-    setIsLoadingMore(false);
-    setReloadKey((prev) => prev + 1);
-  }, []);
-
-  const resetList = useCallback(() => {
-    setPage(1);
-    setRawProfessionals([]);
-    setIsLoading(true);
-    setIsLoadingMore(false);
-    setReloadKey((prev) => prev + 1);
-  }, []);
-
-  const handleCategoryChange = useCallback(
-    (categoryId: string | null) => {
-      setSelectedCategoryId(categoryId);
-      resetList();
-    },
-    [resetList]
-  );
-
-  const handleProvinceChange = useCallback(
-    (value: string) => {
-      setProvince(value);
-      resetList();
-    },
-    [resetList]
-  );
-
-  const handleSortByNearestChange = useCallback(
-    (value: boolean) => {
-      setSortByNearest(value);
-      if (!value) {
-        setClientCoords(null);
-        setGeoError(null);
-      } else {
-        void refreshClientLocation();
-      }
-      resetList();
-    },
-    [resetList, refreshClientLocation]
-  );
-
-  const handleMaxDistanceKmChange = useCallback((value: number) => {
-    setMaxDistanceKm(value);
-  }, []);
-
-  const handleMinPriceChange = useCallback((value: string) => {
-    setMinPrice(value);
-  }, []);
-
-  const handleMaxPriceChange = useCallback((value: string) => {
-    setMaxPrice(value);
-  }, []);
-
-  const handleAvailabilityChange = useCallback(
-    (value: AvailabilityFilter) => {
-      setAvailability(value);
-    },
-    []
-  );
-
-  const handleClearFilters = useCallback(() => {
-    setSelectedCategoryId(null);
-    setProvince("");
-    setSortByNearest(false);
-    setMaxDistanceKm(DEFAULT_MAX_DISTANCE_KM);
-    setMinPrice("");
-    setMaxPrice("");
-    setAvailability(null);
-    setClientCoords(null);
-    setGeoError(null);
-    resetList();
-  }, [resetList]);
+  const clearFilters = () => {
+    setSearchText("")
+    setCategory(null)
+    setProvince("")
+    setSortByNearest(false)
+    setMaxDistanceKm(DEFAULT_MAX_DISTANCE_KM)
+    setMinPrice("")
+    setMaxPrice("")
+    setOnlyAvailable(false)
+    setCoords(null)
+    setGeoError(null)
+  }
 
   const filterProps = {
-    categories,
-    categoriesLoading,
-    selectedCategoryId,
-    onCategoryChange: handleCategoryChange,
+    selectedCategoryId: category,
+    onCategoryChange: setCategory,
     province,
-    onProvinceChange: handleProvinceChange,
+    onProvinceChange: setProvince,
     sortByNearest,
-    onSortByNearestChange: handleSortByNearestChange,
+    onSortByNearestChange: (value: boolean) => {
+      setSortByNearest(value)
+      if (value) void refreshLocation()
+    },
     maxDistanceKm,
-    onMaxDistanceKmChange: handleMaxDistanceKmChange,
+    onMaxDistanceKmChange: setMaxDistanceKm,
     minPrice,
-    onMinPriceChange: handleMinPriceChange,
+    onMinPriceChange: setMinPrice,
     maxPrice,
-    onMaxPriceChange: handleMaxPriceChange,
-    availability,
-    onAvailabilityChange: handleAvailabilityChange,
+    onMaxPriceChange: setMaxPrice,
+    onlyAvailable,
+    onOnlyAvailableChange: setOnlyAvailable,
     geoLoading,
     geoError,
-    onRefreshLocation: () => void refreshClientLocation(),
-    onClearFilters: handleClearFilters,
-    hasActiveFilters,
+    onRefreshLocation: () => void refreshLocation(),
+    onClearFilters: clearFilters,
+    hasActiveFilters: activeFilterCount > 0,
     activeFilterCount,
-  };
+  }
 
-  const countLabel =
-    isLoading && professionals.length === 0
-      ? "A carregar profissionais…"
-      : professionals.length === 1
-        ? "1 profissional encontrado"
-        : `${professionals.length} profissionais encontrados`;
+  const busy = loading || needsMore
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 pb-10">
+    <div className="mx-auto w-full max-w-7xl px-4 pb-10">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <aside className="hidden lg:col-span-3 lg:block">
           <ProfessionalListFilters {...filterProps} />
         </aside>
 
-        <div className="flex flex-col items-center gap-6 lg:col-span-9">
-          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-6 lg:col-span-9">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="search"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                placeholder="Pesquisar por atividade, ex.: eletricista"
+                aria-label="Pesquisar profissionais por atividade"
+                className="pl-9"
+              />
+            </div>
             <div className="lg:hidden">
               <ProfessionalListFiltersTrigger
                 onClick={() => setFiltersOpen(true)}
                 activeFilterCount={activeFilterCount}
               />
             </div>
-            {isLoading && professionals.length === 0 ? (
-              <Skeleton className="h-5 w-44" />
-            ) : (
-              <p className="text-sm font-semibold text-foreground">{countLabel}</p>
-            )}
           </div>
 
-          {isLoading && professionals.length === 0 ? (
-            <ProfessionalCardSkeletonGrid count={6} />
-          ) : error && professionals.length === 0 ? (
-            <div className="w-full max-w-md rounded-lg border border-border bg-card px-6 py-8 text-center">
-              <div className="mx-auto mb-4 grid size-12 place-items-center rounded-full bg-red-50 text-red-600">
-                <AlertCircle className="size-6" aria-hidden />
+          {professionals.length > 0 ? (
+            <>
+              <p className="text-sm font-semibold text-foreground">
+                {professionals.length === 1
+                  ? "1 profissional"
+                  : `${professionals.length} profissionais`}
+              </p>
+              <div className="grid w-full grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                {professionals.map((professional) => (
+                  <ItemlistcategoriaProfissional
+                    key={professional.id}
+                    professional={professional}
+                  />
+                ))}
               </div>
-              <h3 className="text-base font-semibold text-foreground">
-                Não foi possível carregar os profissionais
-              </h3>
-              <p className="mt-1 text-sm text-muted-foreground">{error}</p>
+            </>
+          ) : busy ? (
+            <ProfessionalCardSkeletonGrid count={6} />
+          ) : current?.error ? null : (
+            <div className="rounded-lg border border-border bg-card px-6 py-12 text-center">
+              <p className="text-sm text-muted-foreground">
+                Nenhum profissional encontrado.
+              </p>
+              {activeFilterCount > 0 || isSearch ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-4"
+                  onClick={clearFilters}
+                >
+                  Limpar pesquisa e filtros
+                </Button>
+              ) : null}
+            </div>
+          )}
+
+          {current?.error ? (
+            <div
+              className="rounded-lg border border-border bg-card px-6 py-8 text-center"
+              role="alert"
+            >
+              <AlertCircle className="mx-auto mb-3 size-6 text-destructive" aria-hidden />
+              <p className="text-sm text-muted-foreground">{current.error}</p>
               <Button
                 type="button"
-                onClick={handleRetry}
-                className="mt-5 gap-2 text-white bg-primary"
+                className="mt-4"
+                onClick={() => {
+                  setResults(null)
+                  setRequestedPage({ key, page: 1 })
+                  setAttempt((prev) => prev + 1)
+                }}
               >
                 <RefreshCcw className="size-4" aria-hidden />
                 Tentar novamente
               </Button>
             </div>
-          ) : professionals.length === 0 ? (
-            <div className="w-full rounded-lg border border-border bg-card px-6 py-12 text-center">
-              <p className="text-sm text-muted-foreground">
-                Nenhum profissional encontrado com estes filtros.
-              </p>
-              {hasActiveFilters ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-4"
-                  onClick={handleClearFilters}
-                >
-                  Limpar filtros
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <>
-              <div className="grid w-full grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {professionals.map((pro) => (
-                  <ItemlistcategoriaProfissional
-                    key={pro.id}
-                    professionalId={pro.id}
-                    name={pro.full_name}
-                    image={pro.profile_photo_url}
-                    rating={Number(pro.rating_avg) || 0}
-                    verified={pro.is_verified}
-                    price={Number(pro.hourly_rate) || 0}
-                    bio={pro.bio}
-                    province={pro.province}
-                    municipality={pro.municipality}
-                    isAvailable={pro.is_available}
-                    updatedAt={pro.updated_at}
-                    totalReviews={pro.total_reviews}
-                    distanceKm={pro.distance_km}
-                  />
-                ))}
-              </div>
+          ) : null}
 
-              {hasMore && (
-                <button
-                  type="button"
-                  onClick={handleLoadMore}
-                  disabled={isLoadingMore}
-                  className="cursor-pointer rounded-lg px-6 py-3 text-primary transition hover:bg-primary/10 disabled:opacity-60"
-                >
-                  {isLoadingMore ? "A carregar…" : "Ver mais profissionais"}
-                </button>
-              )}
-            </>
-          )}
-
-          {error && professionals.length > 0 ? (
-            <p className="text-sm text-destructive" role="alert">
-              {error}
-            </p>
+          {current?.hasMore && !needsMore ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="self-center"
+              disabled={loading}
+              onClick={() => setRequestedPage({ key, page: page + 1 })}
+            >
+              {loading ? "A carregar…" : "Ver mais profissionais"}
+            </Button>
           ) : null}
         </div>
       </div>
@@ -450,5 +318,5 @@ export default function ProfessionalList() {
         onOpenChange={setFiltersOpen}
       />
     </div>
-  );
+  )
 }

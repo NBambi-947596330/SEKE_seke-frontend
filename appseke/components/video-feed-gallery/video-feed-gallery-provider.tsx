@@ -13,7 +13,6 @@ import {
 import {
   ChevronDown,
   ChevronUp,
-  Heart,
   Loader2,
   Play,
   Volume2,
@@ -24,31 +23,13 @@ import {
 import { useToast } from "@/components/ui/toaster"
 import { PostShareMenu } from "@/components/post-share-menu/post-share-menu"
 import { fetchHomeFeed } from "@/lib/feed-client"
-import { likePost, unlikePost } from "@/lib/likes-client"
-import { cn } from "@/lib/utils"
 import {
   mergeVideoFeedEntries,
   postsToVideoFeedEntries,
-  reconcileVideoFeedEntries,
   videoFeedEntryKey,
   type VideoFeedEntry,
 } from "@/lib/video-feed-entries"
-import type { LikePostResponse, PostDetail } from "@/types/post"
-
-function getSessionToken(): string | null {
-  if (typeof window === "undefined") return null
-  return window.sessionStorage.getItem("auth_token")
-}
-
-function formatActionCount(value: number): string {
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1).replace(".", ",").replace(/,0$/, "")} mi`
-  }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(1).replace(".", ",").replace(/,0$/, "")} mil`
-  }
-  return String(value)
-}
+import type { PostDetail } from "@/types/post"
 
 function GallerySlideVideo({
   src,
@@ -138,7 +119,7 @@ export type OpenVideoFeedOptions = {
   postId: string
   url: string
   /** Se o post ainda não estiver no feed carregado, usa isto como fallback inicial */
-  fallback?: Omit<VideoFeedEntry, "key"> & { key?: string }
+  fallback: Pick<VideoFeedEntry, "shareTitle" | "authorName">
 }
 
 type VideoFeedGalleryContextValue = {
@@ -149,10 +130,6 @@ type VideoFeedGalleryContextValue = {
     posts: PostDetail[],
     meta?: { page?: number; hasMore?: boolean }
   ) => void
-  /** Atualiza o feed da página quando o like acontece na galeria */
-  registerLikeListener: (
-    listener: (postId: string, data: LikePostResponse) => void
-  ) => () => void
   isOpen: boolean
 }
 
@@ -184,16 +161,10 @@ export function VideoFeedGalleryProvider({
   const [feedPage, setFeedPage] = useState(1)
   const [hasMore, setHasMore] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [liking, setLiking] = useState(false)
   const galleryRef = useRef<HTMLDivElement | null>(null)
   const isProgrammaticScroll = useRef(false)
   const loadMoreInFlight = useRef(false)
-  const bootstrapped = useRef(false)
   const entriesRef = useRef<VideoFeedEntry[]>([])
-  const pendingOpenKey = useRef<string | null>(null)
-  const likeListenersRef = useRef(
-    new Set<(postId: string, data: LikePostResponse) => void>()
-  )
 
   const isOpen = activeIndex !== null
 
@@ -205,13 +176,12 @@ export function VideoFeedGalleryProvider({
     (posts: PostDetail[], meta?: { page?: number; hasMore?: boolean }) => {
       const fromFeed = postsToVideoFeedEntries(posts)
       setEntries((prev) => {
-        const next = reconcileVideoFeedEntries(fromFeed, prev)
+        const next = mergeVideoFeedEntries(fromFeed, prev)
         entriesRef.current = next
         return next
       })
       if (typeof meta?.page === "number") setFeedPage(meta.page)
       if (typeof meta?.hasMore === "boolean") setHasMore(meta.hasMore)
-      if (fromFeed.length > 0) bootstrapped.current = true
     },
     []
   )
@@ -222,12 +192,7 @@ export function VideoFeedGalleryProvider({
       loadMoreInFlight.current = true
       setLoadingMore(true)
       try {
-        const token = getSessionToken()
-        const result = await fetchHomeFeed({
-          page,
-          limit: 50,
-          token: token ?? undefined,
-        })
+        const result = await fetchHomeFeed(page, 50)
         if (!result.success) {
           if (mode === "replace") {
             toast.error(result.error || "Não foi possível carregar os vídeos.")
@@ -245,17 +210,7 @@ export function VideoFeedGalleryProvider({
           return merged
         })
         setFeedPage(page)
-
-        const pagination = result.data.pagination
-        const more =
-          pagination.has_more === true ||
-          pagination.hasMore === true ||
-          (typeof pagination.total_pages === "number" &&
-            page < pagination.total_pages) ||
-          (typeof pagination.totalPages === "number" &&
-            page < pagination.totalPages)
-        setHasMore(more)
-        bootstrapped.current = true
+        setHasMore(result.data.hasMore)
       } finally {
         loadMoreInFlight.current = false
         setLoadingMore(false)
@@ -276,54 +231,18 @@ export function VideoFeedGalleryProvider({
       if (!url) return
 
       const key = videoFeedEntryKey(postId, url)
-      pendingOpenKey.current = key
 
       void (async () => {
         await ensureFeed()
 
-        setEntries((prev) => {
-          let next = prev
-          const exists = next.some((e) => e.key === key)
-
-          if (!exists && options.fallback) {
-            const fallbackEntry: VideoFeedEntry = {
-              key,
-              postId,
-              url,
-              liked: options.fallback.liked,
-              likesCount: options.fallback.likesCount,
-              shareUrl: options.fallback.shareUrl,
-              shareTitle: options.fallback.shareTitle,
-              authorName: options.fallback.authorName,
-              authorAvatar: options.fallback.authorAvatar,
-            }
-            next = mergeVideoFeedEntries([fallbackEntry], next)
-          } else if (!exists) {
-            next = mergeVideoFeedEntries(
-              [
-                {
-                  key,
-                  postId,
-                  url,
-                  liked: false,
-                  likesCount: 0,
-                  shareUrl: `/posts/${postId}`,
-                  shareTitle: "Publicação SEKE",
-                  authorName: "Utilizador",
-                  authorAvatar: null,
-                },
-              ],
-              next
-            )
-          }
-
+        let next = entriesRef.current
+        if (!next.some((entry) => entry.key === key)) {
+          next = [{ key, postId, url, ...options.fallback }, ...next]
           entriesRef.current = next
-          return next
-        })
-
-        const index = entriesRef.current.findIndex((e) => e.key === key)
+          setEntries(next)
+        }
+        const index = next.findIndex((entry) => entry.key === key)
         setActiveIndex(index >= 0 ? index : 0)
-        pendingOpenKey.current = null
       })()
     },
     [ensureFeed]
@@ -332,16 +251,6 @@ export function VideoFeedGalleryProvider({
   const close = useCallback(() => {
     setActiveIndex(null)
   }, [])
-
-  const registerLikeListener = useCallback(
-    (listener: (postId: string, data: LikePostResponse) => void) => {
-      likeListenersRef.current.add(listener)
-      return () => {
-        likeListenersRef.current.delete(listener)
-      }
-    },
-    []
-  )
 
   const goToPrev = useCallback(() => {
     setActiveIndex((current) => {
@@ -425,73 +334,14 @@ export function VideoFeedGalleryProvider({
   const current = activeIndex !== null ? entries[activeIndex] : null
   const canGoPrev = activeIndex !== null && activeIndex > 0
 
-  const handleLike = useCallback(async () => {
-    if (!current) return
-    const token = getSessionToken()
-    if (!token) {
-      toast.error("Inicie sessão para gostar desta publicação.")
-      return
-    }
-
-    const wasLiked = current.liked
-    const previousCount = current.likesCount
-    setEntries((prev) =>
-      prev.map((e) =>
-        e.postId === current.postId
-          ? {
-              ...e,
-              liked: !wasLiked,
-              likesCount: Math.max(0, previousCount + (wasLiked ? -1 : 1)),
-            }
-          : e
-      )
-    )
-    setLiking(true)
-    const result = wasLiked
-      ? await unlikePost(current.postId, token, {
-          previousLikeCount: previousCount,
-        })
-      : await likePost(current.postId, token, {
-          previousLikeCount: previousCount,
-        })
-    setLiking(false)
-
-    if (result.success) {
-      setEntries((prev) =>
-        prev.map((e) =>
-          e.postId === current.postId
-            ? {
-                ...e,
-                liked: result.data.liked,
-                likesCount: result.data.total_likes,
-              }
-            : e
-        )
-      )
-      likeListenersRef.current.forEach((listener) => {
-        listener(current.postId, result.data)
-      })
-    } else {
-      setEntries((prev) =>
-        prev.map((e) =>
-          e.postId === current.postId
-            ? { ...e, liked: wasLiked, likesCount: previousCount }
-            : e
-        )
-      )
-      toast.error(result.error)
-    }
-  }, [current, toast])
-
   const value = useMemo<VideoFeedGalleryContextValue>(
     () => ({
       openFromPost,
       close,
       syncFromPosts,
-      registerLikeListener,
       isOpen,
     }),
-    [openFromPost, close, syncFromPosts, registerLikeListener, isOpen]
+    [openFromPost, close, syncFromPosts, isOpen]
   )
 
   return (
@@ -540,31 +390,6 @@ export function VideoFeedGalleryProvider({
                 </div>
 
                 <div className="pointer-events-auto flex shrink-0 flex-col items-center gap-5 md:gap-6">
-                  <button
-                    type="button"
-                    onClick={() => void handleLike()}
-                    disabled={liking}
-                    className="flex flex-col items-center gap-1 disabled:opacity-50 md:gap-1.5"
-                    aria-label={current.liked ? "Retirar gosto" : "Gostar"}
-                  >
-                    {liking ? (
-                      <Loader2 className="size-8 animate-spin text-white" />
-                    ) : (
-                      <Heart
-                        className={cn(
-                          "size-8 drop-shadow-md",
-                          current.liked
-                            ? "fill-[#FE2C55] text-[#FE2C55]"
-                            : "text-white"
-                        )}
-                        strokeWidth={current.liked ? 0 : 2}
-                      />
-                    )}
-                    <span className="text-xs font-semibold tabular-nums text-white drop-shadow">
-                      {formatActionCount(current.likesCount)}
-                    </span>
-                  </button>
-
                   <PostShareMenu
                     postId={current.postId}
                     title={current.shareTitle}

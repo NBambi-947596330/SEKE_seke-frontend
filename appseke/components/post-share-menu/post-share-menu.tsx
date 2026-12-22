@@ -5,7 +5,6 @@ import {
   Copy,
   Facebook,
   Linkedin,
-  Loader2,
   MessageCircle,
   Send,
   Share2,
@@ -19,7 +18,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { toast } from "@/components/ui/toaster"
-import { sharePost } from "@/lib/posts-client"
 import { cn } from "@/lib/utils"
 import type { PostSharePlatform } from "@/types/post"
 
@@ -28,18 +26,13 @@ const SHARE_OPTIONS: {
   label: string
   icon: typeof Share2
 }[] = [
-  { platform: "Linkdin", label: "LinkedIn", icon: Linkedin },
+  { platform: "LinkedIn", label: "LinkedIn", icon: Linkedin },
   { platform: "Facebook", label: "Facebook", icon: Facebook },
   { platform: "WhatsApp", label: "WhatsApp", icon: MessageCircle },
   { platform: "Twitter", label: "X (Twitter)", icon: Twitter },
   { platform: "Telegram", label: "Telegram", icon: Send },
   { platform: "Copy", label: "Copiar link", icon: Copy },
 ]
-
-function resolveAuthToken(): string | null {
-  if (typeof window === "undefined") return null
-  return window.sessionStorage.getItem("auth_token")
-}
 
 function resolvePostUrl(postId: string): string {
   if (typeof window === "undefined") return `/posts/${postId}`
@@ -55,7 +48,7 @@ function openPlatformShare(
   const encodedText = encodeURIComponent(title)
 
   const target =
-    platform === "Linkdin"
+    platform === "LinkedIn"
       ? `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`
       : platform === "Facebook"
         ? `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`
@@ -86,43 +79,24 @@ export function PostShareMenu({
   variant = "default",
 }: PostShareMenuProps) {
   const [open, setOpen] = useState(false)
-  const [sharing, setSharing] = useState<PostSharePlatform | null>(null)
   const shareTitle = useMemo(
     () => title?.trim() || "Publicação SEKE",
     [title]
   )
 
   const handleSelect = async (platform: PostSharePlatform) => {
-    if (!postId.trim() || sharing) return
-
-    const token = resolveAuthToken()
     const url = resolvePostUrl(postId)
-
-    setSharing(platform)
-    try {
-      if (token) {
-        const result = await sharePost(postId, platform, token)
-        if (!result.success) {
-          toast.error(result.error)
-        }
+    if (platform === "Copy") {
+      try {
+        await navigator.clipboard.writeText(url)
+        toast.success("Link copiado.")
+      } catch {
+        toast.error("Não foi possível copiar o link.")
       }
-
-      if (platform === "Copy") {
-        try {
-          await navigator.clipboard.writeText(url)
-          toast.success("Link copiado.")
-        } catch {
-          toast.error("Não foi possível copiar o link.")
-        }
-        setOpen(false)
-        return
-      }
-
+    } else {
       openPlatformShare(platform, url, shareTitle)
-      setOpen(false)
-    } finally {
-      setSharing(null)
     }
+    setOpen(false)
   }
 
   const overlay = variant === "overlay"
@@ -131,7 +105,7 @@ export function PostShareMenu({
     <>
       <button
         type="button"
-        disabled={Boolean(sharing) || !postId}
+        disabled={!postId}
         className={cn(
           overlay
             ? "flex flex-col items-center gap-1 disabled:opacity-60 md:gap-1.5"
@@ -157,17 +131,10 @@ export function PostShareMenu({
         )}
       </button>
 
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (sharing) return
-          setOpen(next)
-        }}
-      >
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           className="z-9999 sm:max-w-md"
           overlayClassName="z-9999"
-          showCloseButton={!sharing}
         >
           <DialogHeader>
             <DialogTitle>Partilhar publicação</DialogTitle>
@@ -177,25 +144,17 @@ export function PostShareMenu({
           </DialogHeader>
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {SHARE_OPTIONS.map(({ platform, label, icon: Icon }) => {
-              const isBusy = sharing === platform
-              return (
-                <button
-                  key={platform}
-                  type="button"
-                  disabled={Boolean(sharing)}
-                  onClick={() => void handleSelect(platform)}
-                  className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-4 text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {isBusy ? (
-                    <Loader2 className="size-5 animate-spin" aria-hidden />
-                  ) : (
-                    <Icon className="size-5" aria-hidden />
-                  )}
-                  {label}
-                </button>
-              )
-            })}
+            {SHARE_OPTIONS.map(({ platform, label, icon: Icon }) => (
+              <button
+                key={platform}
+                type="button"
+                onClick={() => void handleSelect(platform)}
+                className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-4 text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                <Icon className="size-5" aria-hidden />
+                {label}
+              </button>
+            ))}
           </div>
         </DialogContent>
       </Dialog>

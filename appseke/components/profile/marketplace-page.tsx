@@ -1,15 +1,13 @@
 "use client"
 
-import { useEffect, useMemo } from "react"
+import { useEffect } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { ProfileMarketplacePanels } from "@/components/profile/profile-marketplace-section"
+import { MyOrdersPanel } from "@/components/profile/profile-marketplace-section"
 import { useAccountRole } from "@/lib/use-account-role"
-import { extractUserIdFromJwt } from "@/lib/jwt-user-id"
 import { useAuth } from "@/lib/use-auth"
-import { getStoredUserId } from "@/lib/viewer-user-id"
 
 interface MarketplacePageProps {
   mode: "client" | "professional"
@@ -36,20 +34,10 @@ const pageMeta = {
 
 export function MarketplacePage({ mode }: MarketplacePageProps) {
   const router = useRouter()
-  const { isAuthenticated, isLoading: authLoading } = useAuth()
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth()
   const { role, isLoading: roleLoading } = useAccountRole()
 
-  const userId = useMemo(() => {
-    if (typeof window === "undefined") return null
-    const stored = getStoredUserId()
-    if (stored) return stored
-    const token = window.sessionStorage.getItem("auth_token")
-    if (token) return extractUserIdFromJwt(token)
-    return null
-  }, [])
-
   const meta = pageMeta[mode]
-  const isProfessional = mode === "professional"
   const expectedRole = mode
 
   useEffect(() => {
@@ -112,11 +100,7 @@ export function MarketplacePage({ mode }: MarketplacePageProps) {
         </div>
       ) : (
       <div className="border-y border-border bg-card py-4 sm:rounded-xl sm:border sm:p-6">
-          <ProfileMarketplacePanels
-            isProfessional={isProfessional}
-            userId={userId}
-            showSectionHeader={false}
-          />
+          <MyOrdersPanel role={mode} userId={user?.id ?? null} />
         </div>
       )}
     </div>

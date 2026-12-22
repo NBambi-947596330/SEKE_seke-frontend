@@ -8,7 +8,6 @@ import {
   ChevronRight,
   MapPin,
   Sparkles,
-  Trash2,
   UserRound,
   Wallet,
 } from "lucide-react"
@@ -24,12 +23,25 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ProvinceSelect } from "@/components/province-select/province-select"
-import { ServiceRegisterModal } from "@/components/itemprofileservice/itemprofileservice"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { useToast } from "@/components/ui/toaster"
+import { CATEGORIES, categoryName } from "@/lib/categories"
+import { parseSkills } from "@/lib/professional-client"
 import { cn } from "@/lib/utils"
 import { lightTheme } from "@/style/light"
-import type { ProfessionalRegisterFormPayload } from "@/types/professional"
-import type { CreateServiceRequest } from "@/types/service"
+import type { ProfessionalProfileInput } from "@/types/api"
+
+export interface ProfessionalRegisterPayload extends ProfessionalProfileInput {
+  bio: string
+  province?: string
+  municipality?: string
+}
 
 const authFieldClass =
   "border-0 bg-muted/50 shadow-none focus-visible:ring-2 focus-visible:ring-primary/20"
@@ -49,8 +61,8 @@ const STEPS = [
   },
   {
     id: 3,
-    title: "Serviços",
-    description: "Opcional — o que oferece",
+    title: "Atividade",
+    description: "O que faz, para os clientes o encontrarem",
     icon: Briefcase,
   },
   {
@@ -60,20 +72,6 @@ const STEPS = [
     icon: MapPin,
   },
 ] as const
-
-type DraftService = CreateServiceRequest & {
-  tempId: string
-  categoryName?: string
-}
-
-function formatDraftPrice(service: DraftService): string {
-  const value = Number(service.price)
-  const formatted = Number.isFinite(value)
-    ? value.toLocaleString("pt-AO", { minimumFractionDigits: 0 })
-    : String(service.price)
-  const suffix = service.price_unit === "hourly" ? "/hora" : ""
-  return `${formatted} Kz${suffix}`
-}
 
 function StepIndicator({
   currentStep,
@@ -173,14 +171,12 @@ function SummaryRow({
 }
 
 interface ItemProfessionalRegisterProps {
-  userId: string
   isLoading: boolean
-  onSubmit: (payload: ProfessionalRegisterFormPayload) => void
+  onSubmit: (payload: ProfessionalRegisterPayload) => void
   onSkip: () => void
 }
 
 export function ItemProfessionalRegister({
-  userId,
   isLoading,
   onSubmit,
   onSkip,
@@ -192,29 +188,12 @@ export function ItemProfessionalRegister({
   const [province, setProvince] = useState("")
   const [municipality, setMunicipality] = useState("")
   const [isAvailable, setIsAvailable] = useState(true)
-  const [draftServices, setDraftServices] = useState<DraftService[]>([])
-  const [serviceModalOpen, setServiceModalOpen] = useState(false)
+  const [title, setTitle] = useState("")
+  const [category, setCategory] = useState("")
+  const [skillsText, setSkillsText] = useState("")
 
   const totalSteps = STEPS.length
   const activeStep = STEPS[currentStep - 1]
-
-  const handleCollectService = useCallback(
-    (payload: CreateServiceRequest, categoryName?: string) => {
-      setDraftServices((prev) => [
-        ...prev,
-        {
-          ...payload,
-          tempId: crypto.randomUUID(),
-          categoryName,
-        },
-      ])
-    },
-    []
-  )
-
-  const handleRemoveService = useCallback((tempId: string) => {
-    setDraftServices((prev) => prev.filter((item) => item.tempId !== tempId))
-  }, [])
 
   const validateStep = useCallback(
     (step: number): boolean => {
@@ -227,15 +206,27 @@ export function ItemProfessionalRegister({
       }
       if (step === 2) {
         const rate = Number(hourlyRate)
-        if (!Number.isFinite(rate) || rate < 0) {
-          toast.error("Informe uma tarifa horária válida.")
+        if (!hourlyRate.trim() || !Number.isFinite(rate) || rate < 0 || rate > 100000) {
+          toast.error("Informe uma tarifa horária entre 0 e 100 000 Kz.")
+          return false
+        }
+        return true
+      }
+      if (step === 3) {
+        if (!title.trim() || !category) {
+          toast.error("Indique o título e a categoria da sua atividade.")
+          return false
+        }
+        const { error } = parseSkills(skillsText)
+        if (error) {
+          toast.error(error)
           return false
         }
         return true
       }
       return true
     },
-    [bio, hourlyRate, toast]
+    [bio, category, hourlyRate, skillsText, title, toast]
   )
 
   const goNext = useCallback(() => {
@@ -248,38 +239,35 @@ export function ItemProfessionalRegister({
   }, [])
 
   const handleFinish = useCallback(() => {
-    if (!validateStep(1) || !validateStep(2)) {
-      if (!bio.trim()) setCurrentStep(1)
-      else if (!Number.isFinite(Number(hourlyRate)) || Number(hourlyRate) < 0) {
-        setCurrentStep(2)
+    for (const step of [1, 2, 3]) {
+      if (!validateStep(step)) {
+        setCurrentStep(step)
+        return
       }
-      return
     }
 
-    const rate = Number(hourlyRate)
     onSubmit({
-      user_id: userId,
-      hourly_rate: rate,
+      title: title.trim(),
+      category,
+      skills: parseSkills(skillsText).skills,
+      // A pesquisa de profissionais procura no título e na descrição.
+      description: bio.trim(),
+      hourly_rate: Number(hourlyRate),
       bio: bio.trim(),
       is_available: isAvailable,
       province: province.trim() || undefined,
       municipality: municipality.trim() || undefined,
-      services:
-        draftServices.length > 0
-          ? draftServices.map(
-              ({ tempId: _tempId, categoryName: _name, ...service }) => service
-            )
-          : undefined,
     })
   }, [
     bio,
-    draftServices,
+    category,
     hourlyRate,
     isAvailable,
     municipality,
     onSubmit,
     province,
-    userId,
+    skillsText,
+    title,
     validateStep,
   ])
 
@@ -347,6 +335,7 @@ export function ItemProfessionalRegister({
                 <Textarea
                   id="bio"
                   rows={6}
+                  maxLength={2000}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
                   disabled={isLoading}
@@ -370,6 +359,7 @@ export function ItemProfessionalRegister({
                     id="hourly_rate"
                     type="number"
                     min={0}
+                    max={100000}
                     step={100}
                     inputMode="numeric"
                     value={hourlyRate}
@@ -405,70 +395,52 @@ export function ItemProfessionalRegister({
 
             {currentStep === 3 && (
               <div className="space-y-5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full cursor-pointer h-11 sm:h-10"
-                  disabled={isLoading}
-                  onClick={() => setServiceModalOpen(true)}
-                >
-                  + Cadastrar serviço
-                </Button>
-
-                {draftServices.length === 0 ? (
-                  <div
-                    className="rounded-xl border border-dashed border-border/60 bg-muted/15 px-4 py-8 text-center"
+                <div className="grid gap-2">
+                  <Label htmlFor="pro-title">Título profissional</Label>
+                  <Input
+                    id="pro-title"
+                    maxLength={150}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    disabled={isLoading}
+                    className={authFieldClass}
+                    placeholder="Ex.: Eletricista residencial"
+                    autoFocus
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="pro-category">Categoria</Label>
+                  <Select
+                    value={category}
+                    onValueChange={setCategory}
+                    disabled={isLoading}
                   >
-                    <Briefcase
-                      className="mx-auto size-8 text-muted-foreground/60 mb-2"
-                      aria-hidden
-                    />
-                    <p className="text-sm font-medium text-foreground">
-                      Nenhum serviço adicionado
-                    </p>
-                    <p className="text-xs mt-1 max-w-xs mx-auto text-muted-foreground">
-                      Este passo é opcional. Pode adicionar serviços agora ou
-                      depois na página de perfil.
-                    </p>
-                  </div>
-                ) : (
-                  <ul className="space-y-2">
-                    {draftServices.map((service) => (
-                      <li
-                        key={service.tempId}
-                        className="flex items-start gap-3 rounded-xl border border-border/40 bg-muted/20 p-3"
-                      >
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                          <Briefcase className="size-4" aria-hidden />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium truncate">
-                            {service.title}
-                          </p>
-                          {service.categoryName ? (
-                            <p className="text-xs text-muted-foreground truncate">
-                              {service.categoryName}
-                            </p>
-                          ) : null}
-                          <p className="text-xs text-muted-foreground mt-1">
-                            {formatDraftPrice(service)}
-                          </p>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="shrink-0 text-muted-foreground hover:text-destructive"
-                          disabled={isLoading}
-                          onClick={() => handleRemoveService(service.tempId)}
-                          aria-label={`Remover ${service.title}`}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                    <SelectTrigger id="pro-category" className="w-full">
+                      <SelectValue placeholder="Selecione a categoria" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CATEGORIES.map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {item.icon} {item.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="pro-skills">Competências (opcional)</Label>
+                  <Input
+                    id="pro-skills"
+                    value={skillsText}
+                    onChange={(e) => setSkillsText(e.target.value)}
+                    disabled={isLoading}
+                    className={authFieldClass}
+                    placeholder="Ex.: Quadros elétricos, Iluminação"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Separe com vírgulas, até 20.
+                  </p>
+                </div>
               </div>
             )}
 
@@ -531,12 +503,10 @@ export function ItemProfessionalRegister({
                     </div>
                     <div className="pt-3">
                       <SummaryRow
-                        label="Serviços"
-                        value={
-                          draftServices.length > 0
-                            ? `${draftServices.length} serviço${draftServices.length > 1 ? "s" : ""}`
-                            : "Nenhum (pode adicionar depois)"
-                        }
+                        label="Atividade"
+                        value={[title.trim(), categoryName(category)]
+                          .filter(Boolean)
+                          .join(" · ")}
                       />
                     </div>
                     <div className="pt-3">
@@ -587,13 +557,6 @@ export function ItemProfessionalRegister({
           </div>
         </CardContent>
       </Card>
-
-      <ServiceRegisterModal
-        open={serviceModalOpen}
-        onOpenChange={setServiceModalOpen}
-        collectOnly
-        onCollect={handleCollectService}
-      />
     </>
   )
 }

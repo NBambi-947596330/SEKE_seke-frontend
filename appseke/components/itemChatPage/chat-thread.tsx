@@ -6,6 +6,7 @@ import {
   ArrowDown,
   Check,
   CheckCheck,
+  FileText,
   Loader2,
   MapPin,
   MessageSquareText,
@@ -354,6 +355,38 @@ export default function ChatThread({
                                     message.mediaUrl
                                   )}
                                 />
+                              </a>
+                            ) : null}
+
+                            {message.type === "video" && message.mediaUrl ? (
+                              <video
+                                src={message.mediaUrl}
+                                controls
+                                preload="metadata"
+                                className="max-h-64 w-full rounded-lg"
+                              />
+                            ) : null}
+
+                            {message.type === "audio" && message.mediaUrl ? (
+                              <audio
+                                src={message.mediaUrl}
+                                controls
+                                preload="metadata"
+                                className="w-full min-w-56"
+                              />
+                            ) : null}
+
+                            {message.type === "document" && message.mediaUrl ? (
+                              <a
+                                href={message.mediaUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="flex items-center gap-1.5 text-sm font-semibold hover:underline"
+                              >
+                                <FileText className="h-4 w-4 shrink-0" aria-hidden />
+                                <span className="truncate">
+                                  {message.mediaFileName || "Abrir documento"}
+                                </span>
                               </a>
                             ) : null}
 

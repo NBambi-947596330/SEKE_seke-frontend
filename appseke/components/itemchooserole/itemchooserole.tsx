@@ -1,273 +1,182 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Loader2 } from "lucide-react"
+import { Briefcase, Loader2, User } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
 } from "@/components/ui/card"
 import { useToast } from "@/components/ui/toaster"
-import { ItemProfessionalRegister } from "@/components/itemprofessionalregister/itemprofessionalregister"
-import { RegisterEmailExistsDialog } from "@/components/register-email-exists-dialog/register-email-exists-dialog"
-import { loginWithCredentials, registerWithCredentials } from "@/lib/auth-client"
-import { updateProfile } from "@/lib/profile-client"
-import { createProfessionalProfile } from "@/lib/professional-client"
-import { createService } from "@/lib/services-client"
 import {
-  clearRegisterFlow,
-  readPendingRegister,
-  readRegisteredSession,
-  saveRegisteredSession,
-} from "@/lib/register-pending"
-import { lightTheme } from "@/style/light"
-import type { ProfessionalRegisterFormPayload } from "@/types/professional"
+  ItemProfessionalRegister,
+  type ProfessionalRegisterPayload,
+} from "@/components/itemprofessionalregister/itemprofessionalregister"
+import { persistActiveAccountRole, type AccountRole } from "@/lib/account-role"
+import { addRole } from "@/lib/auth-client"
+import { createProfessionalProfile } from "@/lib/professional-client"
+import { updateProfile } from "@/lib/profile-client"
+import { useAuth } from "@/lib/use-auth"
+import { cn } from "@/lib/utils"
 
-type Step = "loading" | "professional"
+const OPTIONS = [
+  {
+    role: "professional",
+    title: "Profissional",
+    description: "Ofereça os seus serviços",
+    icon: Briefcase,
+  },
+  {
+    role: "client",
+    title: "Cliente",
+    description: "Contrate profissionais",
+    icon: User,
+  },
+] as const
 
-async function resolveAuthToken(
-  sessionToken: string | undefined,
-  email: string,
-  password: string
-): Promise<string | null> {
-  if (sessionToken?.trim()) return sessionToken.trim()
-
-  const login = await loginWithCredentials({ email, password })
-  if (!login.success) return null
-
-  return login.data.token ?? login.data.accessToken ?? null
-}
-
+/** Passo a seguir ao registo, já com sessão: tipo de conta e perfil profissional. */
 export function ItemChooseRole() {
   const router = useRouter()
   const toast = useToast()
-  const registerStarted = useRef(false)
-  const flowCompletedRef = useRef(false)
-  const [step, setStep] = useState<Step>("loading")
-  const [isLoading, setIsLoading] = useState(false)
-  const [userId, setUserId] = useState("")
-  const [authToken, setAuthToken] = useState<string | undefined>()
-  const [emailExistsOpen, setEmailExistsOpen] = useState(false)
-  const [duplicateEmail, setDuplicateEmail] = useState("")
-
-  const handleUseAnotherEmail = useCallback(() => {
-    clearRegisterFlow()
-    setEmailExistsOpen(false)
-    router.replace("/auth/register")
-  }, [router])
-
-  const handleGoToLogin = useCallback(() => {
-    clearRegisterFlow()
-    setEmailExistsOpen(false)
-    router.replace("/auth/login")
-  }, [router])
-
-  const finishRegistration = useCallback(
-    (message = "Conta criada com sucesso. Faça login para continuar.") => {
-      flowCompletedRef.current = true
-      clearRegisterFlow()
-      router.replace("/auth/login")
-      toast.success(message)
-    },
-    [router, toast]
-  )
+  const { isAuthenticated, isLoading: authLoading } = useAuth()
+  const [selected, setSelected] = useState<AccountRole | null>(null)
+  const [step, setStep] = useState<"choose" | "profile">("choose")
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    const pending = readPendingRegister()
-    if (!pending) {
-      if (flowCompletedRef.current) return
-      router.replace("/auth/register")
-      return
-    }
+    if (!authLoading && !isAuthenticated) router.replace("/auth/register")
+  }, [authLoading, isAuthenticated, router])
 
-    const existing = readRegisteredSession()
-    if (existing?.user_id) {
-      setUserId(existing.user_id)
-      setAuthToken(existing.token)
-      if (pending.role === "professional") {
-        setStep("professional")
-      } else {
-        finishRegistration()
-      }
-      return
-    }
-
-    if (registerStarted.current) return
-    registerStarted.current = true
-
-    void (async () => {
-      setIsLoading(true)
-      try {
-        const result = await registerWithCredentials({
-          email: pending.email,
-          password: pending.password,
-          full_name: pending.full_name,
-          phone: pending.phone,
-          role: pending.role,
-        })
-
-        if (!result.success) {
-          if (result.reason === "email_exists") {
-            setDuplicateEmail(pending.email)
-            setEmailExistsOpen(true)
-            return
-          }
-
-          toast.error(result.error)
-          router.replace("/auth/register")
-          return
-        }
-
-        const resolvedUserId = result.data.user?.id?.trim()
-        const token = result.data.token ?? result.data.accessToken
-
-        if (!resolvedUserId) {
-          toast.error("Conta criada, mas não foi possível obter o identificador do utilizador.")
-          router.replace("/auth/register")
-          return
-        }
-
-        saveRegisteredSession({ user_id: resolvedUserId, token })
-        setUserId(resolvedUserId)
-        setAuthToken(token)
-
-        if (pending.role === "professional") {
-          setStep("professional")
-        } else {
-          finishRegistration()
-        }
-      } catch {
-        toast.error("Erro de conexão. Verifique sua internet e tente novamente.")
-        router.replace("/auth/register")
-      } finally {
-        setIsLoading(false)
-      }
-    })()
-  }, [router, toast, finishRegistration])
-
-  const handleSkipProfessionalProfile = useCallback(() => {
-    finishRegistration(
-      "Conta criada com sucesso. Pode completar o perfil profissional após o login."
-    )
-  }, [finishRegistration])
-
-  const handleProfessionalSubmit = useCallback(
-    async (payload: ProfessionalRegisterFormPayload) => {
-      const pending = readPendingRegister()
-      if (!pending) {
-        toast.error("Sessão expirada. Preencha o formulário novamente.")
-        router.replace("/auth/register")
-        return
-      }
-
-      setIsLoading(true)
-      try {
-        const token = await resolveAuthToken(authToken, pending.email, pending.password)
-        if (!token) {
-          finishRegistration("Conta criada. Faça login para continuar.")
-          return
-        }
-
-        const { province, municipality, services, ...profilePayload } = payload
-        const result = await createProfessionalProfile(profilePayload, token)
-        if (!result.success) {
-          toast.error(result.error)
-          return
-        }
-
-        const hasLocation = Boolean(province?.trim() || municipality?.trim())
-        if (hasLocation) {
-          const profileUpdate = await updateProfile(token, {
-            user_id: payload.user_id,
-            full_name: pending.full_name,
-            phone: pending.phone,
-            bio: payload.bio,
-            province: province?.trim() ?? "",
-            municipality: municipality?.trim() ?? "",
-          })
-          if (!profileUpdate.success) {
-            toast.error(profileUpdate.error)
-            return
-          }
-        }
-
-        if (services?.length) {
-          for (const service of services) {
-            const serviceResult = await createService(service, token)
-            if (!serviceResult.success) {
-              toast.error(serviceResult.error)
-              return
-            }
-          }
-        }
-
-        const successMessage =
-          services?.length && services.length > 0
-            ? "Perfil e serviços criados. Faça login para continuar."
-            : "Perfil profissional criado. Faça login para continuar."
-
-        finishRegistration(successMessage)
-      } catch {
-        toast.error("Erro de conexão. Verifique sua internet e tente novamente.")
-      } finally {
-        setIsLoading(false)
-      }
-    },
-    [authToken, finishRegistration, router, toast]
-  )
-
-  if (step === "loading") {
-    return (
-      <>
-        <Card
-          className="w-full border-0 shadow-none"
-          style={{
-            padding: lightTheme.spacing.md,
-            borderRadius: lightTheme.borderRadius.small,
-            fontFamily: lightTheme.typography.fontFamily,
-          }}
-        >
-          <CardContent
-            className="flex min-h-[40vh] flex-col items-center justify-center gap-3 px-2 py-12 text-center text-sm sm:min-h-0 sm:px-6 text-muted-foreground"
-          >
-            {emailExistsOpen ? (
-              "Não foi possível concluir o registo com este e-mail."
-            ) : (
-              <>
-                <Loader2 className="size-6 animate-spin text-primary" aria-hidden />
-                {isLoading ? "A criar a sua conta…" : "A carregar…"}
-              </>
-            )}
-          </CardContent>
-        </Card>
-
-        <RegisterEmailExistsDialog
-          open={emailExistsOpen}
-          email={duplicateEmail}
-          onOpenChange={(open) => {
-            if (open) {
-              setEmailExistsOpen(true)
-              return
-            }
-            handleUseAnotherEmail()
-          }}
-          onUseAnotherEmail={handleUseAnotherEmail}
-          onGoToLogin={handleGoToLogin}
-        />
-      </>
-    )
+  const finish = (message: string) => {
+    router.replace("/")
+    toast.success(message)
   }
 
-  if (step === "professional" && userId) {
+  const handleContinue = async () => {
+    if (!selected) return
+    if (selected === "client") {
+      // A conta já nasce como cliente.
+      persistActiveAccountRole("client")
+      finish("Conta de cliente pronta a usar.")
+      return
+    }
+
+    setSaving(true)
+    const result = await addRole("professional")
+    setSaving(false)
+    if (!result.success) {
+      toast.error(result.error)
+      return
+    }
+    setStep("profile")
+  }
+
+  const handleProfile = async (payload: ProfessionalRegisterPayload) => {
+    setSaving(true)
+    try {
+      const { bio, province, municipality, ...profile } = payload
+      const profileResult = await createProfessionalProfile(profile)
+      if (!profileResult.success) {
+        toast.error(profileResult.error)
+        return
+      }
+      const userResult = await updateProfile({ bio, province, municipality })
+      if (!userResult.success) {
+        toast.error(userResult.error)
+        return
+      }
+      finish("Perfil profissional criado.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!isAuthenticated) {
     return (
-      <ItemProfessionalRegister
-        userId={userId}
-        isLoading={isLoading}
-        onSubmit={handleProfessionalSubmit}
-        onSkip={handleSkipProfessionalProfile}
+      <Loader2
+        className="mx-auto my-16 size-6 animate-spin text-primary"
+        aria-label="A carregar"
       />
     )
   }
 
-  return null
+  if (step === "profile") {
+    return (
+      <ItemProfessionalRegister
+        isLoading={saving}
+        onSubmit={(payload) => void handleProfile(payload)}
+        onSkip={() =>
+          finish("Conta profissional criada. Pode completar o perfil mais tarde.")
+        }
+      />
+    )
+  }
+
+  return (
+    <Card className="w-full border-0 shadow-none">
+      <CardHeader className="gap-2">
+        <CardTitle className="text-2xl" id="account-type-title">
+          Como vai usar a Seke?
+        </CardTitle>
+        <CardDescription>
+          A sua conta está criada. Escolha o tipo de conta para continuar. Pode
+          ativar o outro mais tarde nas configurações.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-6">
+        <div
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+          role="radiogroup"
+          aria-labelledby="account-type-title"
+        >
+          {OPTIONS.map(({ role, title, description, icon: Icon }) => {
+            const active = selected === role
+            return (
+              <button
+                key={role}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={saving}
+                onClick={() => setSelected(role)}
+                className={cn(
+                  "flex cursor-pointer items-start gap-3 rounded-lg border-2 p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                  active
+                    ? "border-primary bg-primary/5"
+                    : "border-border bg-muted/50 hover:border-primary/50"
+                )}
+              >
+                <Icon
+                  className={cn(
+                    "mt-0.5 size-5 shrink-0",
+                    active ? "text-primary" : "text-muted-foreground"
+                  )}
+                  aria-hidden
+                />
+                <span>
+                  <span className="block font-semibold text-foreground">{title}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {description}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+        <Button
+          type="button"
+          className="w-full"
+          disabled={!selected || saving}
+          onClick={() => void handleContinue()}
+        >
+          {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+          {saving ? "A guardar…" : "Continuar"}
+        </Button>
+      </CardContent>
+    </Card>
+  )
 }
