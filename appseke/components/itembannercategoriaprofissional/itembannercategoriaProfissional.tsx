@@ -30,7 +30,7 @@ const BannerFindProfessional: React.FC = () => {
                 Encontre o profissional ideal
               </h1>
               <p className="text-lg md:text-xl text-white/85 max-w-2xl">
-                Explore profissionais qualificados por categoria, preço e avaliação com segurança e rapidez.
+                Explore profissionais qualificados por categoria, localização e preço.
               </p>
             </div>
           </div>

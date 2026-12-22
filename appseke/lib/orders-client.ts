@@ -176,13 +176,12 @@ export function fetchService(
 
 function serviceAction(
   action: string,
-  serviceId: string,
-  extra: Record<string, unknown> = {}
+  serviceId: string
 ): Promise<Outcome<Service>> {
   return toOutcome(async () => {
     const { service } = await api<{ service: Service }>("iam-orders", action, {
       method: "POST",
-      body: { service_id: assertUuid(serviceId, "Pedido"), ...extra },
+      body: { service_id: assertUuid(serviceId, "Pedido") },
     })
     return service
   })
@@ -195,10 +194,6 @@ export const cancelService = (serviceId: string) =>
 /** Qualquer das partes conclui sozinha. */
 export const completeService = (serviceId: string) =>
   serviceAction("complete-service", serviceId)
-
-/** `reason` com pelo menos 10 caracteres. A API não permite fechar a disputa. */
-export const openDispute = (serviceId: string, reason: string) =>
-  serviceAction("open-dispute", serviceId, { reason })
 
 /** Propostas de um pedido do próprio cliente, por preço crescente. */
 export function fetchProposals(serviceId: string): Promise<Outcome<Proposal[]>> {

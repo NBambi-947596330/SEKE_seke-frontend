@@ -22,7 +22,7 @@ export interface ConfirmDialogProps {
   loading?: boolean
   destructive?: boolean
   confirmDisabled?: boolean
-  /** Campos extra, ex.: motivo da disputa. */
+  /** Campos extra, ex.: palavra de confirmação. */
   children?: ReactNode
 }
 

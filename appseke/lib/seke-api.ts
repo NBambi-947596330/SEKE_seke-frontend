@@ -89,8 +89,6 @@ const MESSAGES_BY_TEXT: Record<string, string> = {
   "Service has no accepted proposal": "Este pedido ainda não tem proposta aceite.",
   "Only open requests can be cancelled": "Só pode cancelar pedidos abertos.",
   "Proposal can no longer be withdrawn": "Esta proposta já não pode ser retirada.",
-  "This service cannot be disputed in its current state":
-    "Só pode abrir disputa em serviços em andamento.",
   "Conversation is archived":
     "A conversa está arquivada. Restaure-a para enviar mensagens.",
   "Cannot create conversation with yourself":
