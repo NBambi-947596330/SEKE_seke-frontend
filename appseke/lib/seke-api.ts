@@ -277,6 +277,56 @@ export async function api<T>(
   }
 }
 
+async function sendBlob(
+  fn: string,
+  action: string,
+  query: Record<string, string | number | boolean | null | undefined> = {}
+): Promise<Blob> {
+  const url = new URL(`${API_BASE}/${fn}`)
+  url.searchParams.set("action", action)
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === null || value === "") continue
+    url.searchParams.set(key, String(value))
+  }
+  const headers: Record<string, string> = {}
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  let res: Response
+  try {
+    res = await fetch(url, { headers })
+  } catch {
+    throw new ApiError(
+      0,
+      "NETWORK_ERROR",
+      "Não foi possível contactar o servidor. Verifique a ligação à internet."
+    )
+  }
+  if (!res.ok) {
+    const json: unknown = await res.json().catch(() => null)
+    throw parseApiError(res.status, json)
+  }
+  return res.blob()
+}
+
+/** Lê bytes protegidos (fotos, documentos) com o token da sessão e renovação única. */
+export async function apiBlob(
+  fn: string,
+  action: string,
+  options: { query?: Record<string, string | number | boolean | null | undefined> } = {}
+): Promise<Blob> {
+  const used = getToken()
+  try {
+    return await sendBlob(fn, action, options.query)
+  } catch (err) {
+    const expired =
+      err instanceof ApiError && err.status === 401 && err.code === "UNAUTHORIZED"
+    if (!expired || !used) throw err
+    if (getToken() === used) await refreshSession()
+    return sendBlob(fn, action, options.query)
+  }
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** A API responde 500 a IDs mal formados: validar antes de enviar. */

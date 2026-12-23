@@ -46,3 +46,6 @@ pedidos e propostas.
 - O chat não tem tempo real: sonda a cada 5 s, só com o separador visível.
 - O feed fica 60 s em cache no servidor.
 - Só é permitida uma proposta por pedido, mesmo depois de retirada.
+- Fotos de pedidos: upload por `storage?action=upload-service-media` e leitura
+  autenticada por `iam-orders?action=get-media`. O browser recebe os bytes e usa
+  um `blob:` local; nunca recebe nem mostra o caminho no bucket privado.

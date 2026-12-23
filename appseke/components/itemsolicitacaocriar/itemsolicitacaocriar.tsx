@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Image from "next/image"
-import { Loader2, Send } from "lucide-react"
+import { ImagePlus, Loader2, Send, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -25,11 +25,23 @@ import {
 import { ProvinceSelect } from "@/components/province-select/province-select"
 import { useToast } from "@/components/ui/toaster"
 import { CATEGORIES, isCategoryId } from "@/lib/categories"
-import { createService } from "@/lib/orders-client"
+import { createService, uploadServicePhoto } from "@/lib/orders-client"
+import {
+  MAX_SERVICE_PHOTOS,
+  SERVICE_PHOTO_ACCEPT,
+  prepareServicePhoto,
+  validateServicePhoto,
+} from "@/lib/service-photos"
 import { useAuth } from "@/lib/use-auth"
 import { resolveUserAvatarUrl, userAvatarSrcUnoptimized } from "@/lib/user-avatar"
 import { cn } from "@/lib/utils"
-import type { Service } from "@/types/api"
+import type { Service, ServiceMedia } from "@/types/api"
+
+interface PhotoDraft {
+  id: string
+  file: File
+  previewUrl: string
+}
 
 export interface ItemSolicitacaoCriarProps {
   onSuccess?: (service: Service) => void
@@ -65,6 +77,18 @@ export function ItemSolicitacaoCriar({
   const [description, setDescription] = useState("")
   const [budget, setBudget] = useState("")
   const [location, setLocation] = useState("")
+  const [photos, setPhotos] = useState<PhotoDraft[]>([])
+  const photosRef = useRef<PhotoDraft[]>([])
+
+  useEffect(() => {
+    photosRef.current = photos
+  }, [photos])
+
+  useEffect(() => {
+    return () => {
+      photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl))
+    }
+  }, [])
 
   const resetForm = useCallback(() => {
     setCategory(defaultCategory)
@@ -72,7 +96,41 @@ export function ItemSolicitacaoCriar({
     setDescription("")
     setBudget("")
     setLocation("")
+    setPhotos((previous) => {
+      previous.forEach((photo) => URL.revokeObjectURL(photo.previewUrl))
+      return []
+    })
   }, [defaultCategory])
+
+  const addPhotos = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return
+    const next = [...photos]
+    for (const file of Array.from(fileList)) {
+      if (next.length >= MAX_SERVICE_PHOTOS) {
+        toast.error(`Pode adicionar no máximo ${MAX_SERVICE_PHOTOS} fotos.`)
+        break
+      }
+      const problem = validateServicePhoto(file)
+      if (problem) {
+        toast.error(`${file.name}: ${problem}`)
+        continue
+      }
+      next.push({
+        id: `${file.name}-${file.size}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        previewUrl: URL.createObjectURL(file),
+      })
+    }
+    setPhotos(next)
+  }
+
+  const removePhoto = (id: string) => {
+    setPhotos((previous) => {
+      const removed = previous.find((photo) => photo.id === id)
+      if (removed) URL.revokeObjectURL(removed.previewUrl)
+      return previous.filter((photo) => photo.id !== id)
+    })
+  }
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -98,16 +156,38 @@ export function ItemSolicitacaoCriar({
       budget: budgetNum,
       location: location.trim() || undefined,
     })
-    setIsLoading(false)
-
     if (!result.success) {
+      setIsLoading(false)
       toast.error(result.error)
       return
     }
-    toast.success("Pedido publicado com sucesso.")
+
+    const media: ServiceMedia[] = []
+    let failed = 0
+    for (const photo of photos) {
+      try {
+        const prepared = await prepareServicePhoto(photo.file)
+        const upload = await uploadServicePhoto(result.data.id, prepared)
+        if (upload.success) media.push(upload.data)
+        else failed += 1
+      } catch {
+        failed += 1
+      }
+    }
+    setIsLoading(false)
+
+    if (failed === 0) {
+      toast.success("Pedido publicado com sucesso.")
+    } else if (media.length > 0) {
+      toast.error(
+        `Pedido publicado, mas ${failed} ${failed === 1 ? "foto não foi enviada" : "fotos não foram enviadas"}.`
+      )
+    } else {
+      toast.error("Pedido publicado, mas não foi possível enviar as fotos.")
+    }
     resetForm()
     setOpen(false)
-    onSuccess?.(result.data)
+    onSuccess?.({ ...result.data, media })
   }
 
   if (!isAuthenticated && !dialogOnly) return null
@@ -166,16 +246,74 @@ export function ItemSolicitacaoCriar({
 
             <div className="grid gap-2">
               <Label htmlFor="sr-description">Descrição</Label>
-              <Textarea
+            <Textarea
                 id="sr-description"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 placeholder="Descreva o trabalho, quando precisa e o que for importante saber"
                 rows={4}
                 disabled={isLoading}
-                required
-              />
+              required
+            />
+          </div>
+
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="sr-photos">Fotos (opcional)</Label>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {photos.length}/{MAX_SERVICE_PHOTOS}
+              </span>
             </div>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {photos.map((photo) => (
+                <div
+                  key={photo.id}
+                  className="relative aspect-square overflow-hidden rounded-lg border border-border bg-muted"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- pré-visualização local */}
+                  <img
+                    src={photo.previewUrl}
+                    alt="Pré-visualização da foto"
+                    className="size-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Remover foto"
+                    disabled={isLoading}
+                    onClick={() => removePhoto(photo.id)}
+                    className="absolute top-1 right-1 inline-flex size-6 cursor-pointer items-center justify-center rounded-full bg-black/65 text-white transition-colors hover:bg-black/80 disabled:opacity-50"
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                </div>
+              ))}
+              {photos.length < MAX_SERVICE_PHOTOS ? (
+                <label
+                  htmlFor="sr-photos"
+                  className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border bg-muted/30 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <ImagePlus className="size-5" aria-hidden />
+                  Adicionar
+                  <input
+                    id="sr-photos"
+                    type="file"
+                    accept={SERVICE_PHOTO_ACCEPT}
+                    multiple
+                    disabled={isLoading}
+                    className="sr-only"
+                    onChange={(event) => {
+                      addPhotos(event.target.files)
+                      event.target.value = ""
+                    }}
+                  />
+                </label>
+              ) : null}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Mostre o problema aos profissionais. As fotos são reduzidas e os
+              dados de localização removidos antes do envio.
+            </p>
+          </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">

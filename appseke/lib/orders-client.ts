@@ -1,10 +1,11 @@
-import { api, assertUuid, toOutcome, type Outcome } from "@/lib/seke-api"
+import { api, apiBlob, assertUuid, toOutcome, type Outcome } from "@/lib/seke-api"
 import type { AccountRole } from "@/lib/account-role"
 import type {
   PagePagination,
   Proposal,
   ProposalStatus,
   Service,
+  ServiceMedia,
   ServiceStatus,
 } from "@/types/api"
 
@@ -162,6 +163,34 @@ export function createService(input: CreateServiceInput): Promise<Outcome<Servic
     )
     return service
   })
+}
+
+/** Envia uma foto já preparada (JPEG sem metadados) para o bucket privado do pedido. */
+export function uploadServicePhoto(
+  serviceId: string,
+  file: File
+): Promise<Outcome<ServiceMedia>> {
+  return toOutcome(async () => {
+    const form = new FormData()
+    form.append("serviceId", assertUuid(serviceId, "Pedido"))
+    form.append("file", file, file.name || "foto.jpg")
+    const { media } = await api<{ media: ServiceMedia }>(
+      "storage",
+      "upload-service-media",
+      { method: "POST", form }
+    )
+    if (!media?.id) throw new Error("Resposta inválida do servidor.")
+    return media
+  })
+}
+
+/** Bytes da foto, autenticados. O browser nunca recebe o endereço do ficheiro. */
+export function fetchServiceMedia(mediaId: string): Promise<Outcome<Blob>> {
+  return toOutcome(() =>
+    apiBlob("iam-orders", "get-media", {
+      query: { media_id: assertUuid(mediaId, "Foto") },
+    })
+  )
 }
 
 export function fetchService(

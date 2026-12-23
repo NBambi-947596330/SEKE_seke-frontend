@@ -68,6 +68,9 @@ export function clearSession(): void {
   store.removeItem(TOKEN_KEY)
   store.removeItem(REFRESH_KEY)
   store.removeItem(USER_KEY)
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("seke-session-cleared"))
+  }
   emit()
 }
 

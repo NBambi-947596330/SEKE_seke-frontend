@@ -4,6 +4,11 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { ArrowRight, Briefcase, Loader2, MapPin, RefreshCcw } from "lucide-react"
 import { ItemPropostaEnviar } from "@/components/itempropostaenviar/itempropostaenviar"
+import {
+  MediaGallery,
+  ServiceMediaBackdrop,
+  ServiceMediaStack,
+} from "@/components/orders/service-media"
 import { Button } from "@/components/ui/button"
 import { categoryName } from "@/lib/categories"
 import { formatRelativeTimePt } from "@/lib/format-relative-time"
@@ -130,56 +135,14 @@ export function OpportunitiesPage() {
         </div>
       ) : (
         <ul className="mt-6 divide-y divide-border rounded-xl border border-border bg-card">
-          {services.map((service) => {
-            const hasProposal = proposedIds.has(service.id)
-            const meta = [
-              categoryName(service.category),
-              formatKz(service.budget),
-              service.location,
-            ].filter(Boolean)
-            return (
-              <li key={service.id} className="p-4 sm:p-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0">
-                    <h2 className="text-base font-medium leading-snug text-foreground">
-                      {service.title}
-                    </h2>
-                    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                      {meta.map((item) => <span key={item}>{item}</span>)}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {formatRelativeTimePt(service.created_at)}
-                  </span>
-                </div>
-
-                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-                  {service.description}
-                </p>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <MapPin className="size-3.5" aria-hidden />
-                    {service.client?.full_name?.trim() || "Cliente"}
-                  </span>
-                  {hasProposal ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground">
-                      Proposta enviada
-                    </span>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => setProposalFor(service)}
-                    >
-                      Enviar proposta
-                      <ArrowRight className="size-3.5" aria-hidden />
-                    </Button>
-                  )}
-                </div>
-              </li>
-            )
-          })}
+          {services.map((service) => (
+            <OpportunityItem
+              key={service.id}
+              service={service}
+              hasProposal={proposedIds.has(service.id)}
+              onProposal={() => setProposalFor(service)}
+            />
+          ))}
         </ul>
       )}
 
@@ -198,5 +161,78 @@ export function OpportunitiesPage() {
         />
       ) : null}
     </div>
+  )
+}
+
+function OpportunityItem({
+  service,
+  hasProposal,
+  onProposal,
+}: {
+  service: Service
+  hasProposal: boolean
+  onProposal: () => void
+}) {
+  const [galleryIndex, setGalleryIndex] = useState<number | null>(null)
+  const media = service.media ?? []
+  const meta = [
+    categoryName(service.category),
+    formatKz(service.budget),
+    service.location,
+  ].filter(Boolean)
+
+  return (
+    <li className="relative overflow-hidden p-4 sm:p-5">
+      <ServiceMediaBackdrop media={media} />
+
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="text-base font-semibold leading-snug text-foreground">
+              {service.title}
+            </h2>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {formatRelativeTimePt(service.created_at)}
+            </span>
+          </div>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {meta.map((item) => (
+              <span key={item}>{item}</span>
+            ))}
+          </p>
+          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+            {service.description}
+          </p>
+        </div>
+
+        <ServiceMediaStack media={media} onOpen={setGalleryIndex} />
+      </div>
+
+      <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3">
+        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+          <MapPin className="size-3.5" aria-hidden />
+          {service.client?.full_name?.trim() || "Cliente"}
+        </span>
+        {hasProposal ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground">
+            Proposta enviada
+          </span>
+        ) : (
+          <Button type="button" size="sm" onClick={onProposal}>
+            Enviar proposta
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Button>
+        )}
+      </div>
+
+      {galleryIndex !== null ? (
+        <MediaGallery
+          media={media}
+          initialIndex={galleryIndex}
+          title={service.title}
+          onClose={() => setGalleryIndex(null)}
+        />
+      ) : null}
+    </li>
   )
 }

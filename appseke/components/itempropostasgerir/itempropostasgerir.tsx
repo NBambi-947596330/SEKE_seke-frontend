@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/toaster"
 import { buildMessagesHref } from "@/lib/chat-href"
+import { ServiceMediaThumbs } from "@/components/orders/service-media"
 import {
   PROPOSAL_STATUS,
   acceptProposal,
@@ -175,6 +176,11 @@ export function ItemPropostasGerir({
                       </span>
                     ) : null}
                   </div>
+                  <ServiceMediaThumbs
+                    media={service.media}
+                    title={service.title}
+                    className="mt-3"
+                  />
                 </div>
               ) : null}
 

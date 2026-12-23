@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ArrowRight, ClipboardList, Loader2, Plus, RefreshCcw, Search } from "lucide-react"
 import { ItemPropostasGerir } from "@/components/itempropostasgerir/itempropostasgerir"
 import { ItemSolicitacaoCriar } from "@/components/itemsolicitacaocriar/itemsolicitacaocriar"
+import { ServiceMediaThumbs } from "@/components/orders/service-media"
 import { Button } from "@/components/ui/button"
 import { categoryName } from "@/lib/categories"
 import { formatRelativeTimePt } from "@/lib/format-relative-time"
@@ -155,6 +156,11 @@ export function ClientHome({
                           {meta.join(" · ")}
                         </p>
                       ) : null}
+                      <ServiceMediaThumbs
+                        media={service.media}
+                        title={service.title}
+                        className="mt-3"
+                      />
                     </div>
                     <span
                       className={cn(

@@ -5,6 +5,7 @@ import { ClipboardList, Plus, RefreshCcw } from "lucide-react"
 import { ItemPropostasGerir } from "@/components/itempropostasgerir/itempropostasgerir"
 import { ItemSolicitacaoCriar } from "@/components/itemsolicitacaocriar/itemsolicitacaocriar"
 import { ServiceActions } from "@/components/orders/service-actions"
+import { ServiceMediaThumbs } from "@/components/orders/service-media"
 import { useMyOrders } from "@/components/profile/profile-marketplace-section"
 import { Button } from "@/components/ui/button"
 import { categoryName } from "@/lib/categories"
@@ -153,6 +154,11 @@ export function ClientOrders({ userId }: { userId: string }) {
                 <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
                   {service.description}
                 </p>
+                <ServiceMediaThumbs
+                  media={service.media}
+                  title={service.title}
+                  className="mt-3"
+                />
                 <p className="mt-2 text-xs text-muted-foreground">
                   Publicado {formatRelativeTimePt(service.created_at)}
                 </p>

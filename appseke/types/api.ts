@@ -30,6 +30,15 @@ export type ServiceStatus =
   | "cancelled"
   | "disputed"
 
+/** Foto de um pedido. O identificador é opaco; o caminho no servidor nunca chega ao browser. */
+export interface ServiceMedia {
+  id: string
+  mime_type: string
+  size_bytes: number
+  position?: number
+  created_at?: string
+}
+
 /** Pedido de serviço criado por um cliente (`iam-orders`). */
 export interface Service {
   id: string
@@ -45,6 +54,7 @@ export interface Service {
   updated_at: string
   client?: MiniUser | null
   proposals_count?: number
+  media?: ServiceMedia[] | null
 }
 
 export type ProposalStatus = "pending" | "accepted" | "rejected" | "withdrawn"
