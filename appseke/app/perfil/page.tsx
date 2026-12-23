@@ -183,6 +183,79 @@ export default function PerfilPage() {
   const memberSince = formatDate(stats?.member_since)
   const completion = stats?.profile_completion ?? 0
 
+  if (!isProfessional) {
+    return (
+      <div className="mx-auto w-full max-w-2xl space-y-6 pb-10 pt-2">
+        <header>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            O meu perfil
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Mantenha os seus dados atualizados para os profissionais o conhecerem.
+          </p>
+        </header>
+
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="flex items-center gap-4">
+            <div className="relative shrink-0">
+              <Image
+                src={avatarSrc}
+                alt=""
+                width={80}
+                height={80}
+                className="size-20 rounded-full bg-muted object-cover"
+                priority
+                unoptimized={userAvatarSrcUnoptimized(avatarSrc)}
+              />
+              <ImagePicker
+                label="Alterar foto de perfil"
+                busy={avatarBusy}
+                className="-right-1 -bottom-1"
+                onPick={(file) => void handleAvatar(file)}
+              />
+            </div>
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-semibold">{profile.full_name}</h2>
+              <p className="truncate text-sm text-muted-foreground">{profile.email}</p>
+              {location ? (
+                <p className="mt-1 inline-flex items-center gap-1 text-sm text-muted-foreground">
+                  <MapPin size={14} aria-hidden />
+                  {location}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          {stats && completion < 100 ? (
+            <div className="mt-5 border-t border-border pt-4">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>Perfil {completion}% completo</span>
+                {stats.missing_fields.length > 0 ? (
+                  <span>Falta: {stats.missing_fields.map((field) => field.label).join(", ")}</span>
+                ) : null}
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className="h-full bg-primary" style={{ width: `${completion}%` }} />
+              </div>
+            </div>
+          ) : null}
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="mb-4 text-base font-semibold">Informações pessoais</h2>
+          <PersonalInfoForm
+            user={profile}
+            showCoordinates={false}
+            onSaved={(updated) => {
+              setProfile((prev) => ({ ...prev, ...updated }))
+              void loadStats()
+            }}
+          />
+        </section>
+      </div>
+    )
+  }
+
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <aside className="order-2 space-y-6 lg:order-1 lg:col-span-3">

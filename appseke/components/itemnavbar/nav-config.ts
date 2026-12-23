@@ -37,7 +37,7 @@ export function getAppNavItems({
         id: "professionals",
         href: "/categoria-profissional",
         label: "Encontrar profissionais",
-        shortLabel: "Profissionais",
+        shortLabel: "Procurar",
         icon: Briefcase,
       })
     }
@@ -87,7 +87,7 @@ export function getAppNavItems({
         id: "professionals",
         href: "/categoria-profissional",
         label: "Encontrar profissionais",
-        shortLabel: "Profissionais",
+        shortLabel: "Procurar",
         icon: Briefcase,
       },
     )

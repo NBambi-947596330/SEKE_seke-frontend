@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { MyOrdersPanel } from "@/components/profile/profile-marketplace-section"
+import { ClientOrders } from "@/components/orders/client-orders"
 import { useAccountRole } from "@/lib/use-account-role"
 import { useAuth } from "@/lib/use-auth"
 
@@ -63,6 +64,10 @@ export function MarketplacePage({ mode }: MarketplacePageProps) {
   }
 
   const wrongRole = role != null && role !== expectedRole
+
+  if (mode === "client" && role === "client" && user) {
+    return <ClientOrders userId={user.id} />
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 py-6 sm:py-8">

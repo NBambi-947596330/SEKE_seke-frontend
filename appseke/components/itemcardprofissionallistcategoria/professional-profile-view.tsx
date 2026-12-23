@@ -130,7 +130,7 @@ export function ProfessionalProfile({
   }
 
   return (
-    <div className="pb-10">
+    <div className="mx-auto w-full max-w-5xl pb-10">
       <Link
         href="/categoria-profissional"
         className="my-4 inline-flex items-center gap-2 text-sm text-muted-foreground transition hover:text-foreground"
@@ -195,20 +195,15 @@ export function ProfessionalProfile({
           </Card>
 
           <Card>
-            <h2 className="mb-3 font-bold">Sobre</h2>
+            <h2 className="mb-2 text-base font-semibold">Sobre</h2>
             <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
               {description || bio || "Este profissional ainda não tem descrição."}
             </p>
-            {description && bio && bio !== description ? (
-              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
-                {bio}
-              </p>
-            ) : null}
           </Card>
 
           {professional.skills.length > 0 ? (
             <Card>
-              <h2 className="mb-3 font-bold">Competências</h2>
+              <h2 className="mb-2 text-base font-semibold">Competências</h2>
               <ul className="flex flex-wrap gap-2">
                 {professional.skills.map((skill) => (
                   <li
@@ -256,7 +251,7 @@ export function ProfessionalProfile({
 
           {professional.phone || professional.email || whatsappDigits ? (
             <Card>
-              <h2 className="mb-3 text-sm font-bold">Contacto</h2>
+              <h2 className="mb-3 text-base font-semibold">Contacto</h2>
               <ul className="space-y-3 text-sm text-muted-foreground">
                 {professional.phone ? (
                   <li>

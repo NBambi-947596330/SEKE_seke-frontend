@@ -20,9 +20,11 @@ import type { User } from "@/types/api"
 export function PersonalInfoForm({
   user,
   onSaved,
+  showCoordinates = true,
 }: {
   user: User
   onSaved: (user: User) => void
+  showCoordinates?: boolean
 }) {
   const toast = useToast()
   const [name, setName] = useState(user.full_name)
@@ -154,20 +156,24 @@ export function PersonalInfoForm({
         />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={locating}
-          onClick={() => void handleShareLocation()}
-          title="Usada para mostrar a distância aos clientes"
-        >
-          {locating ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : (
-            <MapPin className="size-4" aria-hidden />
-          )}
-          Atualizar posição GPS
-        </Button>
+        {showCoordinates ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={locating}
+            onClick={() => void handleShareLocation()}
+            title="Usada para mostrar a distância aos clientes"
+          >
+            {locating ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <MapPin className="size-4" aria-hidden />
+            )}
+            Atualizar posição GPS
+          </Button>
+        ) : (
+          <span />
+        )}
         <Button type="submit" disabled={saving}>
           {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
           {saving ? "A guardar…" : "Guardar"}

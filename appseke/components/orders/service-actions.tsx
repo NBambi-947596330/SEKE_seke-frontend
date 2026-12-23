@@ -29,6 +29,8 @@ export interface ServiceActionsProps {
   /** Só o dono do pedido o pode cancelar. */
   isOwner: boolean
   onChanged: () => void
+  /** Botões compactos para listas, em vez de ocuparem a largura toda. */
+  inline?: boolean
 }
 
 /**
@@ -40,6 +42,7 @@ export function ServiceActions({
   status,
   isOwner,
   onChanged,
+  inline = false,
 }: ServiceActionsProps) {
   const toast = useToast()
   const [open, setOpen] = useState(false)
@@ -77,9 +80,13 @@ export function ServiceActions({
       <Button
         type="button"
         size="sm"
-        variant={action === "cancel" ? "outline" : "default"}
+        variant={action === "cancel" ? (inline ? "ghost" : "outline") : "default"}
         className={
-          action === "cancel"
+          inline
+            ? action === "cancel"
+              ? "text-destructive hover:text-destructive"
+              : undefined
+            : action === "cancel"
             ? "w-full text-destructive hover:text-destructive"
             : "w-full"
         }

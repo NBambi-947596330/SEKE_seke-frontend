@@ -1,36 +1,23 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { AlertCircle, RefreshCcw, Search } from "lucide-react"
+import { AlertCircle, RefreshCcw, Search, X } from "lucide-react"
 import ItemlistcategoriaProfissional from "./itemlistcagoriaprofissional"
-import { ProfessionalCardSkeletonGrid } from "./professional-card-skeleton"
-import ProfessionalListFilters, {
-  ProfessionalListFiltersDrawer,
-  ProfessionalListFiltersTrigger,
-} from "./professional-list-filters"
+import { ProvinceSelect } from "@/components/province-select/province-select"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { getClientGeolocation, type GeoCoords } from "@/lib/geolocation"
-import { applyProfessionalFilters } from "@/lib/professional-distance"
+import { normalizeProvinceSearch } from "@/lib/angola-provinces"
+import { CATEGORIES } from "@/lib/categories"
 import {
   fetchProfessionals,
   sanitizeSearch,
   searchProfessionals,
 } from "@/lib/professionals-client"
+import { cn } from "@/lib/utils"
 import type { PublicProfessional } from "@/types/api"
 
 const PAGE_SIZE = 50
-const DEFAULT_MAX_DISTANCE_KM = 50
-/** Resultados visíveis a partir dos quais não se pedem mais páginas sozinho. */
-const MIN_VISIBLE = 6
-/** A API permite 30 pedidos por minuto por IP. */
-const MAX_AUTO_PAGES = 10
 const DEBOUNCE_MS = 400
-
-function parsePrice(value: string): number | null {
-  const price = Number(value)
-  return value.trim() && Number.isFinite(price) && price >= 0 ? price : null
-}
 
 function useDebounced<T>(value: T): T {
   const [debounced, setDebounced] = useState(value)
@@ -42,7 +29,6 @@ function useDebounced<T>(value: T): T {
 }
 
 interface Results {
-  /** Pesquisa a que os resultados pertencem. */
   key: string
   page: number
   items: PublicProfessional[]
@@ -50,29 +36,19 @@ interface Results {
   error: string | null
 }
 
+/** Lista de profissionais: pesquisa, categoria e localização, sem ruído à volta. */
 export default function ProfessionalList() {
   const [searchText, setSearchText] = useState("")
   const [category, setCategory] = useState<string | null>(null)
   const [province, setProvince] = useState("")
-  const [sortByNearest, setSortByNearest] = useState(false)
-  const [maxDistanceKm, setMaxDistanceKm] = useState(DEFAULT_MAX_DISTANCE_KM)
-  const [minPrice, setMinPrice] = useState("")
-  const [maxPrice, setMaxPrice] = useState("")
   const [onlyAvailable, setOnlyAvailable] = useState(false)
-  const [coords, setCoords] = useState<GeoCoords | null>(null)
-  const [geoLoading, setGeoLoading] = useState(false)
-  const [geoError, setGeoError] = useState<string | null>(null)
-  const [filtersOpen, setFiltersOpen] = useState(false)
   const [results, setResults] = useState<Results | null>(null)
   const [requestedPage, setRequestedPage] = useState({ key: "", page: 1 })
   const [attempt, setAttempt] = useState(0)
 
   const query = sanitizeSearch(useDebounced(searchText))
-  const maxRate = parsePrice(useDebounced(maxPrice))
   const isSearch = query.length >= 2
-
-  // Tudo o que vai ao servidor; mudar recomeça na página 1.
-  const key = JSON.stringify([isSearch ? query : "", category, maxRate, onlyAvailable])
+  const key = JSON.stringify([isSearch ? query : "", category, onlyAvailable])
   const page = requestedPage.key === key ? requestedPage.page : 1
 
   useEffect(() => {
@@ -84,24 +60,23 @@ export default function ProfessionalList() {
             page,
             limit: PAGE_SIZE,
             category,
-            max_rate: maxRate,
             onlyAvailable,
           })
       if (cancelled) return
 
-      setResults((prev) => {
-        const previous = prev?.key === key && page > 1 ? prev.items : []
+      setResults((previous) => {
+        const base = previous?.key === key && page > 1 ? previous.items : []
         if (!outcome.success) {
-          return { key, page, items: previous, hasMore: false, error: outcome.error }
+          return { key, page, items: base, hasMore: false, error: outcome.error }
         }
         const incoming = Array.isArray(outcome.data)
           ? outcome.data
           : outcome.data.professionals
-        const known = new Set(previous.map((item) => item.id))
+        const known = new Set(base.map((item) => item.id))
         return {
           key,
           page,
-          items: [...previous, ...incoming.filter((item) => !known.has(item.id))],
+          items: [...base, ...incoming.filter((item) => !known.has(item.id))],
           hasMore: Array.isArray(outcome.data) ? false : outcome.data.hasMore,
           error: null,
         }
@@ -110,213 +85,205 @@ export default function ProfessionalList() {
     return () => {
       cancelled = true
     }
-  }, [key, page, isSearch, query, category, maxRate, onlyAvailable, attempt])
+  }, [key, page, isSearch, query, category, onlyAvailable, attempt])
 
   const current = results?.key === key ? results : null
   const loading = !current || current.page !== page
 
-  const professionals = useMemo(
-    () =>
-      applyProfessionalFilters(current?.items ?? [], {
-        category,
-        province,
-        minPrice: parsePrice(minPrice),
-        maxPrice: parsePrice(maxPrice),
-        onlyAvailable,
-        near: sortByNearest ? coords : null,
-        maxDistanceKm,
-      }),
-    [
-      current,
-      category,
-      province,
-      minPrice,
-      maxPrice,
-      onlyAvailable,
-      sortByNearest,
-      coords,
-      maxDistanceKm,
-    ]
-  )
+  const professionals = useMemo(() => {
+    const wantedProvince = normalizeProvinceSearch(province)
+    return (current?.items ?? []).filter((item) => {
+      if (onlyAvailable && !item.is_available) return false
+      if (
+        wantedProvince &&
+        normalizeProvinceSearch(item.province ?? "") !== wantedProvince
+      ) {
+        return false
+      }
+      return true
+    })
+  }, [current, onlyAvailable, province])
 
-  // Os filtros locais podem esvaziar uma página: continuar a procurar.
-  const needsMore =
-    !loading &&
-    !!current?.hasMore &&
-    professionals.length < MIN_VISIBLE &&
-    page < MAX_AUTO_PAGES
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (needsMore) setRequestedPage({ key, page: page + 1 })
-  }, [needsMore, key, page])
-
-  const refreshLocation = async () => {
-    setGeoLoading(true)
-    setGeoError(null)
-    const result = await getClientGeolocation()
-    setGeoLoading(false)
-    setCoords(result.success ? result.coords : null)
-    if (!result.success) setGeoError(result.message)
-  }
-
-  const activeFilterCount = [
-    category !== null,
-    province.trim() !== "",
-    sortByNearest,
-    parsePrice(minPrice) !== null,
-    parsePrice(maxPrice) !== null,
-    onlyAvailable,
-  ].filter(Boolean).length
+  const hasFilters =
+    query.length > 0 || category !== null || province.trim() !== "" || onlyAvailable
 
   const clearFilters = () => {
     setSearchText("")
     setCategory(null)
     setProvince("")
-    setSortByNearest(false)
-    setMaxDistanceKm(DEFAULT_MAX_DISTANCE_KM)
-    setMinPrice("")
-    setMaxPrice("")
     setOnlyAvailable(false)
-    setCoords(null)
-    setGeoError(null)
   }
 
-  const filterProps = {
-    selectedCategoryId: category,
-    onCategoryChange: setCategory,
-    province,
-    onProvinceChange: setProvince,
-    sortByNearest,
-    onSortByNearestChange: (value: boolean) => {
-      setSortByNearest(value)
-      if (value) void refreshLocation()
-    },
-    maxDistanceKm,
-    onMaxDistanceKmChange: setMaxDistanceKm,
-    minPrice,
-    onMinPriceChange: setMinPrice,
-    maxPrice,
-    onMaxPriceChange: setMaxPrice,
-    onlyAvailable,
-    onOnlyAvailableChange: setOnlyAvailable,
-    geoLoading,
-    geoError,
-    onRefreshLocation: () => void refreshLocation(),
-    onClearFilters: clearFilters,
-    hasActiveFilters: activeFilterCount > 0,
-    activeFilterCount,
+  const retry = () => {
+    setResults(null)
+    setRequestedPage({ key, page: 1 })
+    setAttempt((value) => value + 1)
   }
 
-  const busy = loading || needsMore
+  const countLabel = loading
+    ? "A procurar profissionais…"
+    : professionals.length === 1
+      ? "1 profissional encontrado"
+      : `${professionals.length} profissionais encontrados`
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 pb-10">
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <aside className="hidden lg:col-span-3 lg:block">
-          <ProfessionalListFilters {...filterProps} />
-        </aside>
+    <div className="mx-auto w-full max-w-5xl pb-12 pt-2">
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          Encontrar profissionais
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground sm:text-base">
+          Pesquise pelo serviço ou escolha uma categoria.
+        </p>
+      </header>
 
-        <div className="flex flex-col gap-6 lg:col-span-9">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                type="search"
-                value={searchText}
-                onChange={(event) => setSearchText(event.target.value)}
-                placeholder="Pesquisar por atividade, ex.: eletricista"
-                aria-label="Pesquisar profissionais por atividade"
-                className="pl-9"
-              />
-            </div>
-            <div className="lg:hidden">
-              <ProfessionalListFiltersTrigger
-                onClick={() => setFiltersOpen(true)}
-                activeFilterCount={activeFilterCount}
-              />
-            </div>
-          </div>
-
-          {professionals.length > 0 ? (
-            <>
-              <p className="text-sm font-semibold text-foreground">
-                {professionals.length === 1
-                  ? "1 profissional"
-                  : `${professionals.length} profissionais`}
-              </p>
-              <div className="grid w-full grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {professionals.map((professional) => (
-                  <ItemlistcategoriaProfissional
-                    key={professional.id}
-                    professional={professional}
-                  />
-                ))}
-              </div>
-            </>
-          ) : busy ? (
-            <ProfessionalCardSkeletonGrid count={6} />
-          ) : current?.error ? null : (
-            <div className="rounded-lg border border-border bg-card px-6 py-12 text-center">
-              <p className="text-sm text-muted-foreground">
-                Nenhum profissional encontrado.
-              </p>
-              {activeFilterCount > 0 || isSearch ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-4"
-                  onClick={clearFilters}
-                >
-                  Limpar pesquisa e filtros
-                </Button>
-              ) : null}
-            </div>
-          )}
-
-          {current?.error ? (
-            <div
-              className="rounded-lg border border-border bg-card px-6 py-8 text-center"
-              role="alert"
-            >
-              <AlertCircle className="mx-auto mb-3 size-6 text-destructive" aria-hidden />
-              <p className="text-sm text-muted-foreground">{current.error}</p>
-              <Button
-                type="button"
-                className="mt-4"
-                onClick={() => {
-                  setResults(null)
-                  setRequestedPage({ key, page: 1 })
-                  setAttempt((prev) => prev + 1)
-                }}
-              >
-                <RefreshCcw className="size-4" aria-hidden />
-                Tentar novamente
-              </Button>
-            </div>
-          ) : null}
-
-          {current?.hasMore && !needsMore ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="self-center"
-              disabled={loading}
-              onClick={() => setRequestedPage({ key, page: page + 1 })}
-            >
-              {loading ? "A carregar…" : "Ver mais profissionais"}
-            </Button>
-          ) : null}
-        </div>
+      <div className="relative mt-6">
+        <Search
+          className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
+        <Input
+          type="search"
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+          placeholder="Pesquisar por atividade, ex.: eletricista"
+          aria-label="Pesquisar profissionais por atividade"
+          className="h-11 bg-card pl-10 text-base"
+        />
       </div>
 
-      <ProfessionalListFiltersDrawer
-        {...filterProps}
-        open={filtersOpen}
-        onOpenChange={setFiltersOpen}
-      />
+      <div
+        className="mt-4 flex flex-wrap gap-2"
+        role="group"
+        aria-label="Filtrar por categoria"
+      >
+        <button
+          type="button"
+          aria-pressed={category === null}
+          onClick={() => setCategory(null)}
+          className={cn(
+            "cursor-pointer rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+            category === null
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border bg-card text-foreground hover:bg-accent"
+          )}
+        >
+          Todas
+        </button>
+        {CATEGORIES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={category === item.id}
+            onClick={() => setCategory(category === item.id ? null : item.id)}
+            className={cn(
+              "cursor-pointer rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+              category === item.id
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card text-foreground hover:bg-accent"
+            )}
+          >
+            {item.name}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-5 flex flex-col gap-3 border-y border-border py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="w-full sm:max-w-xs">
+            <ProvinceSelect
+              value={province}
+              onChange={setProvince}
+              placeholder="Todas as províncias"
+              className="[&>button]:h-10 [&>button]:bg-card [&>button]:text-sm"
+            />
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={onlyAvailable}
+              onChange={(event) => setOnlyAvailable(event.target.checked)}
+              className="size-4 accent-primary"
+            />
+            Só disponíveis
+          </label>
+        </div>
+        {hasFilters ? (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex cursor-pointer items-center gap-1 self-start text-sm font-medium text-muted-foreground hover:text-foreground sm:self-auto"
+          >
+            <X className="size-3.5" aria-hidden />
+            Limpar filtros
+          </button>
+        ) : null}
+      </div>
+
+      <p className="mt-5 text-sm text-muted-foreground" aria-live="polite">
+        {countLabel}
+      </p>
+
+      {current?.error ? (
+        <div className="mt-4 rounded-xl border border-border bg-card px-6 py-8 text-center" role="alert">
+          <AlertCircle className="mx-auto mb-3 size-6 text-destructive" aria-hidden />
+          <p className="text-sm text-muted-foreground">{current.error}</p>
+          <Button type="button" className="mt-4" onClick={retry}>
+            <RefreshCcw className="size-4" aria-hidden />
+            Tentar novamente
+          </Button>
+        </div>
+      ) : loading ? (
+        <div className="mt-4 divide-y divide-border rounded-xl border border-border bg-card">
+          {[0, 1, 2].map((item) => (
+            <div key={item} className="flex animate-pulse items-center gap-4 p-5">
+              <div className="size-12 shrink-0 rounded-full bg-muted" />
+              <div className="flex-1 space-y-2">
+                <div className="h-4 w-40 rounded bg-muted" />
+                <div className="h-3 w-56 rounded bg-muted" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : professionals.length === 0 ? (
+        <div className="mt-4 flex flex-col items-center rounded-xl border border-dashed border-border px-6 py-12 text-center">
+          <p className="text-sm text-muted-foreground">
+            Nenhum profissional encontrado.
+          </p>
+          {hasFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-2 cursor-pointer text-sm font-medium text-primary hover:underline"
+            >
+              Limpar pesquisa e filtros
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <ul className="mt-4 divide-y divide-border rounded-xl border border-border bg-card">
+          {professionals.map((professional) => (
+            <li key={professional.id}>
+              <ItemlistcategoriaProfissional professional={professional} />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {current?.hasMore && !loading ? (
+        <div className="mt-5 flex justify-center">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setResults((previous) => (previous ? { ...previous, page: 0 } : previous))
+              setRequestedPage({ key, page: page + 1 })
+            }}
+          >
+            Ver mais profissionais
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }

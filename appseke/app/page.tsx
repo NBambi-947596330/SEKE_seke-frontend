@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { AlertCircle, Briefcase, PanelLeft, RefreshCcw, Users } from "lucide-react"
 import { HomeBecomeClientCard } from "@/components/home/home-become-client-card"
+import { ClientHome } from "@/components/home/client-home"
 import {
   HomeFeedPostSkeleton,
   HomeFeedSkeleton,
@@ -118,6 +119,21 @@ function useFeedPosts(sessionKey: string) {
 }
 
 function HomeInner() {
+  const { user, isLoading: authLoading } = useAuth()
+  const { role, isLoading: roleLoading } = useAccountRole()
+  const searchParams = useSearchParams()
+  const showingCommunity =
+    searchParams.get("filtro") === "profissionais" ||
+    searchParams.get("filtro") === "solicitacoes"
+
+  if (!authLoading && !roleLoading && role === "client" && !showingCommunity) {
+    return <ClientHome userId={user?.id ?? null} userName={user?.name ?? ""} />
+  }
+
+  return <CommunityHome />
+}
+
+function CommunityHome() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { user, isAuthenticated, isLoading: authLoading } = useAuth()
