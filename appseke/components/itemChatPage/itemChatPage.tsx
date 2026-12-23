@@ -829,7 +829,7 @@ export default function ItemChatPage({
                 >
                   <Search className="h-4 w-4" aria-hidden />
                   {role === "profissional"
-                    ? "Ver solicitações"
+                      ? "Ver pedidos"
                     : "Procurar profissionais"}
                 </Link>
               </Button>

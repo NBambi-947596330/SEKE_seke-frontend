@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/use-auth";
 import { listConversations } from "@/lib/chat-client";
+import { resolveMessagesBasePath } from "@/lib/chat-href";
 import { playChatNotificationSound } from "@/lib/chat-notification-sound";
 import { formatConversationTimestamp } from "@/lib/chat-format";
 import { resolveUserAvatarUrl, userAvatarSrcUnoptimized } from "@/lib/user-avatar";
@@ -176,7 +177,7 @@ export default function ItemChatWidget({
                       return (
                         <li key={conversation.id}>
                           <Link
-                            href={`/chat?conversation=${encodeURIComponent(conversation.id)}`}
+        href={`${resolveMessagesBasePath()}?conversation=${encodeURIComponent(conversation.id)}`}
                             onClick={() => setIsOpen(false)}
                             className="flex items-start gap-3 px-4 py-3 no-underline transition-colors hover:bg-card"
                           >
@@ -232,7 +233,7 @@ export default function ItemChatWidget({
           {/* Rodapé: acesso à página completa de mensagens */}
           <div className="shrink-0 border-t border-border bg-card p-3">
             <Link
-              href="/chat"
+          href={resolveMessagesBasePath()}
               onClick={() => setIsOpen(false)}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-primary px-3 py-2.5 text-sm font-bold tracking-[-0.14px] text-primary-foreground no-underline transition-colors hover:bg-primary/90"
             >

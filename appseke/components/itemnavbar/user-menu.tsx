@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { MessageCircle, User, Settings, LogOut, ChevronDown } from "lucide-react"
 import { DropdownMenu, Avatar } from "radix-ui"
 import { logout } from "@/lib/auth-client"
+import { resolveMessagesBasePath } from "@/lib/chat-href"
 import { useAuth } from "@/lib/use-auth"
 import { resolveUserAvatarUrl } from "@/lib/user-avatar"
 
@@ -31,7 +32,7 @@ export function UserMenu() {
   const avatarSrc = resolveUserAvatarUrl(user.image)
 
   const handleOpenMessages = () => {
-    router.push("/chat")
+    router.push(resolveMessagesBasePath())
   }
 
   const handleLogout = async () => {

@@ -15,8 +15,8 @@ interface MarketplacePageProps {
 
 const pageMeta = {
   client: {
-    title: "As minhas solicitações",
-    subtitle: "Acompanhe os serviços que solicitou e as propostas recebidas.",
+    title: "Os meus pedidos",
+    subtitle: "Acompanhe os serviços que pediu e as propostas recebidas.",
     wrongRoleTitle: "Esta área é para clientes",
     wrongRoleMessage:
       "Como profissional, gerencie as propostas que enviou na página de propostas.",
@@ -27,8 +27,8 @@ const pageMeta = {
     subtitle: "Pedidos de serviço aos quais enviou proposta e respetivo estado.",
     wrongRoleTitle: "Esta área é para profissionais",
     wrongRoleMessage:
-      "Como cliente, acompanhe as suas solicitações de serviço na página dedicada.",
-    wrongRoleLink: { href: "/solicitacoes", label: "Ir para solicitações" },
+      "Como cliente, acompanhe os seus pedidos de serviço na página dedicada.",
+    wrongRoleLink: { href: "/solicitacoes", label: "Ir para pedidos" },
   },
 } as const
 

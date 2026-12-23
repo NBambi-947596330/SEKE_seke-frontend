@@ -9,6 +9,7 @@ chamadas à API antiga do Render, nem NextAuth.
 | Variável | Obrigatória | Valor |
 |---|---|---|
 | `NEXT_PUBLIC_URL_API_AUTH` | Não | URL base das funções. Por omissão, a de produção. |
+| `NEXT_PUBLIC_SITE_URL` | Não | Domínio público usado no Google, sitemap e pré-visualização de links. Por omissão `https://seke-seke.com`. |
 
 ## Módulos
 

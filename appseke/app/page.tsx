@@ -223,7 +223,7 @@ function HomeInner() {
     (showsPosts && feed.loading) ||
     (showsServices && servicesLoading) ||
     (filter === "solicitacoes" && roleLoading)
-  const servicesLabel = role === "client" ? "Os meus pedidos" : "Pedidos"
+  const servicesLabel = role === "client" ? "Pedidos" : "Oportunidades"
 
   const emptyMessage =
     filter === "solicitacoes" && !role
@@ -293,7 +293,7 @@ function HomeInner() {
             ) : null}
 
             <div className="mt-2 px-4 sm:px-6">
-              <h2 className="mb-3 text-base font-semibold text-foreground">Filtro</h2>
+              <h2 className="mb-3 text-base font-semibold text-foreground">Ver</h2>
               <div className="flex gap-2">
                 <button
                   type="button"
