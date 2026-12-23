@@ -1,5 +1,8 @@
 # Integração com a API
 
+Para o mapa completo de UI/UX, interações, views e paridade web–mobile, ver
+[`docs/MAPA_UI_UX_WEB_MOBILE.md`](docs/MAPA_UI_UX_WEB_MOBILE.md).
+
 O frontend chama diretamente as Supabase Edge Functions descritas em
 `API-FRONTEND.md` (repositório da API). Já não há rotas BFF em `app/api`, nem
 chamadas à API antiga do Render, nem NextAuth.
