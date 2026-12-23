@@ -2,16 +2,86 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
-import { ChevronLeft, ChevronRight, ImageOff, Loader2, X } from "lucide-react"
-import { loadServiceMediaUrl } from "@/lib/service-media-cache"
+import {
+  Camera,
+  ChefHat,
+  ChevronLeft,
+  ChevronRight,
+  Droplets,
+  Hammer,
+  ImageOff,
+  Laptop,
+  Leaf,
+  Loader2,
+  Package,
+  Paintbrush,
+  Scissors,
+  Snowflake,
+  Sparkles,
+  Wrench,
+  X,
+  Zap,
+  type LucideIcon,
+} from "lucide-react"
+import { loadChatMediaUrl, loadServiceMediaUrl } from "@/lib/service-media-cache"
 import { cn } from "@/lib/utils"
 import type { ServiceMedia } from "@/types/api"
+
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  eletricista: Zap,
+  canalizador: Droplets,
+  pedreiro: Hammer,
+  carpinteiro: Hammer,
+  pintor: Paintbrush,
+  mecanico: Wrench,
+  cabeleireiro: Scissors,
+  costureiro: Scissors,
+  limpeza: Sparkles,
+  jardinagem: Leaf,
+  mudancas: Package,
+  informatica: Laptop,
+  fotografo: Camera,
+  cozinheiro: ChefHat,
+  climatizacao: Snowflake,
+}
+
+/** Placa decorativa com o símbolo da categoria, como no exemplo. */
+export function ServiceCategoryTile({
+  category,
+  className,
+  standalone = false,
+}: {
+  category?: string | null
+  className?: string
+  standalone?: boolean
+}) {
+  const Icon = (category && CATEGORY_ICONS[category]) || Wrench
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        "pointer-events-none flex items-center justify-center text-primary",
+        standalone
+          ? "h-32 w-24 shrink-0 rounded-md bg-white"
+          : "h-32 w-28 bg-gradient-to-r from-transparent via-white/95 to-white",
+        className
+      )}
+    >
+      <Icon className="size-12" strokeWidth={1.8} />
+    </div>
+  )
+}
 
 /**
  * Carrega as fotos do pedido por bytes autenticados. O estado contém apenas
  * `blob:` locais; nenhum endereço do servidor é guardado no DOM.
  */
-export function useServiceMediaUrls(media: ServiceMedia[] | null | undefined) {
+export type MediaKind = "service" | "chat"
+
+export function useServiceMediaUrls(
+  media: ServiceMedia[] | null | undefined,
+  kind: MediaKind = "service"
+) {
   const items = useMemo(() => media ?? [], [media])
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [failed, setFailed] = useState<Record<string, boolean>>({})
@@ -19,7 +89,8 @@ export function useServiceMediaUrls(media: ServiceMedia[] | null | undefined) {
   useEffect(() => {
     let active = true
     for (const item of items) {
-      void loadServiceMediaUrl(item.id)
+      const load = kind === "chat" ? loadChatMediaUrl : loadServiceMediaUrl
+      void load(item.id)
         .then((url) => {
           if (!active) return
           setUrls((prev) => (prev[item.id] === url ? prev : { ...prev, [item.id]: url }))
@@ -31,7 +102,7 @@ export function useServiceMediaUrls(media: ServiceMedia[] | null | undefined) {
     return () => {
       active = false
     }
-  }, [items])
+  }, [items, kind])
 
   return { urls, failed }
 }
@@ -42,14 +113,16 @@ export function MediaGallery({
   initialIndex = 0,
   title,
   onClose,
+  mediaKind = "service",
 }: {
   media: ServiceMedia[]
   initialIndex?: number
   title?: string | null
   onClose: () => void
+  mediaKind?: MediaKind
 }) {
   const items = useMemo(() => media, [media])
-  const { urls, failed } = useServiceMediaUrls(items)
+  const { urls, failed } = useServiceMediaUrls(items, mediaKind)
   const [index, setIndex] = useState(() =>
     Math.min(Math.max(initialIndex, 0), Math.max(items.length - 1, 0))
   )
@@ -254,22 +327,30 @@ export function ServiceMediaStack({
   media,
   onOpen,
   className,
+  category,
 }: {
   media: ServiceMedia[] | null | undefined
   onOpen: (index: number) => void
   className?: string
+  category?: string | null
 }) {
   const all = useMemo(() => media ?? [], [media])
   const items = all.slice(0, 3)
   const { urls } = useServiceMediaUrls(all)
-  if (items.length === 0) return null
+  if (items.length === 0) {
+    return <ServiceCategoryTile category={category} standalone className={className} />
+  }
 
   return (
-    <div className={cn("relative h-32 w-full max-w-[250px] shrink-0 sm:w-[250px]", className)}>
+    <div className={cn("relative h-36 w-full max-w-[280px] shrink-0 sm:w-[280px]", className)}>
+      <ServiceCategoryTile
+        category={category}
+        className="absolute top-1/2 right-0 -translate-y-1/2"
+      />
       {items.map((item, position) => {
         const center = position - (items.length - 1) / 2
-        const offset = center * 24
-        const angle = center * 5
+        const offset = center * 26
+        const angle = center * 5.5
         return (
           <button
             key={item.id}
@@ -280,7 +361,7 @@ export function ServiceMediaStack({
               transform: `translate(-50%, -50%) translateX(${offset}px) rotate(${angle}deg)`,
               zIndex: 10 + position,
             }}
-            className="absolute top-1/2 left-1/2 h-28 w-[112px] cursor-zoom-in overflow-hidden rounded-md border-[3px] border-white bg-white shadow-[0_10px_24px_rgba(0,0,0,0.45)]"
+            className="absolute top-1/2 left-[43%] h-32 w-[120px] cursor-zoom-in overflow-hidden rounded-md border-[3px] border-white bg-white shadow-[0_10px_24px_rgba(0,0,0,0.45)]"
           >
             {urls[item.id] ? (
               // eslint-disable-next-line @next/next/no-img-element -- blob autenticado local

@@ -134,7 +134,7 @@ export function OpportunitiesPage() {
           </p>
         </div>
       ) : (
-        <ul className="mt-6 divide-y divide-border rounded-xl border border-border bg-card">
+        <ul className="mt-6 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
           {services.map((service) => (
             <OpportunityItem
               key={service.id}
@@ -205,7 +205,11 @@ function OpportunityItem({
           </p>
         </div>
 
-        <ServiceMediaStack media={media} onOpen={setGalleryIndex} />
+        <ServiceMediaStack
+          media={media}
+          category={service.category}
+          onOpen={setGalleryIndex}
+        />
       </div>
 
       <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3">

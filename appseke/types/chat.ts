@@ -31,6 +31,9 @@ export interface ChatMessage {
   senderId: string | null
   type: ChatMessageType
   content: string
+  /** ID opaco da imagem privada (nunca um URL). */
+  mediaId?: string | null
+  /** @deprecated Mantido apenas para mensagens antigas; a API devolve null. */
   mediaUrl: string | null
   mediaFileName?: string | null
   latitude: number | null
@@ -63,7 +66,8 @@ export interface ChatSendMessageInput {
   type: "text" | "image" | "location"
   /** Texto da mensagem; nas imagens funciona como legenda. */
   content?: string
-  mediaUrl?: string
+  /** ID opaco devolvido por `uploadChatMedia`. */
+  mediaId?: string
   latitude?: number
   longitude?: number
   locationLabel?: string

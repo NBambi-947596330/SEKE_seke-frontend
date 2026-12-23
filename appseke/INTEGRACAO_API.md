@@ -49,3 +49,6 @@ pedidos e propostas.
 - Fotos de pedidos: upload por `storage?action=upload-service-media` e leitura
   autenticada por `iam-orders?action=get-media`. O browser recebe os bytes e usa
   um `blob:` local; nunca recebe nem mostra o caminho no bucket privado.
+- Imagens do chat: `storage?action=upload-chat-media` devolve `media.id`; a
+  mensagem usa `media_id` e é lida por `chat?action=get-media`. `media_url`
+  já não é devolvido nem usado pelo site.

@@ -1,4 +1,5 @@
 import { fetchServiceMedia } from "@/lib/orders-client"
+import { fetchChatMedia } from "@/lib/chat-client"
 
 /**
  * Cada foto é lida com o token da sessão e convertida num `blob:` local.
@@ -6,20 +7,29 @@ import { fetchServiceMedia } from "@/lib/orders-client"
  */
 const urls = new Map<string, Promise<string>>()
 
-export function loadServiceMediaUrl(mediaId: string): Promise<string> {
-  const cached = urls.get(mediaId)
+function loadProtectedMediaUrl(kind: "service" | "chat", mediaId: string): Promise<string> {
+  const key = `${kind}:${mediaId}`
+  const cached = urls.get(key)
   if (cached) return cached
 
-  const request = fetchServiceMedia(mediaId).then((outcome) => {
+  const request = (kind === "chat" ? fetchChatMedia(mediaId) : fetchServiceMedia(mediaId)).then((outcome) => {
     if (!outcome.success) throw new Error(outcome.error)
     return URL.createObjectURL(outcome.data)
   })
   const tracked = request.catch((error) => {
-    urls.delete(mediaId)
+    urls.delete(key)
     throw error
   })
-  urls.set(mediaId, tracked)
+  urls.set(key, tracked)
   return tracked
+}
+
+export function loadServiceMediaUrl(mediaId: string): Promise<string> {
+  return loadProtectedMediaUrl("service", mediaId)
+}
+
+export function loadChatMediaUrl(mediaId: string): Promise<string> {
+  return loadProtectedMediaUrl("chat", mediaId)
 }
 
 export function clearServiceMediaUrls(): void {

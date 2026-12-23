@@ -1,6 +1,5 @@
-import { api, assertUuid, toOutcome, type Outcome } from "@/lib/seke-api"
+import { api, apiBlob, assertUuid, toOutcome, type Outcome } from "@/lib/seke-api"
 import { getStoredUser } from "@/lib/session"
-import { uploadFile } from "@/lib/storage-client"
 import type { MiniUser } from "@/types/api"
 import type {
   ChatConversation,
@@ -28,6 +27,7 @@ interface ApiMessage {
   message_type: ChatMessageType
   content: string | null
   media_url: string | null
+  media_id?: string | null
   media_file_name: string | null
   latitude: number | null
   longitude: number | null
@@ -44,7 +44,8 @@ function toMessage(message: ApiMessage): ChatMessage {
     senderId: message.sender_id,
     type: message.message_type,
     content: message.content ?? "",
-    mediaUrl: message.media_url,
+    mediaId: message.media_id ?? null,
+    mediaUrl: null,
     mediaFileName: message.media_file_name,
     latitude: message.latitude,
     longitude: message.longitude,
@@ -150,7 +151,7 @@ export function sendMessage(
         conversation_id: input.conversationId,
         message_type: input.type,
         content: input.content?.trim() || undefined,
-        media_url: input.mediaUrl,
+        media_id: input.mediaId,
         latitude: input.latitude,
         longitude: input.longitude,
         location_label: input.locationLabel,
@@ -244,5 +245,31 @@ export function uploadChatMedia(
   file: File,
   conversationId: string
 ): Promise<Outcome<string>> {
-  return uploadFile("chat", file, { conversationId })
+  return toOutcome(async () => {
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+      throw new Error("Use imagens em JPEG, PNG, WebP ou GIF.")
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      throw new Error("Cada imagem deve ter no máximo 10 MB.")
+    }
+    const form = new FormData()
+    form.append("file", file, file.name || "imagem")
+    form.append("conversationId", assertUuid(conversationId, "Conversa"))
+    const { media } = await api<{ media: { id: string } }>(
+      "storage",
+      "upload-chat-media",
+      { method: "POST", form }
+    )
+    if (!media?.id) throw new Error("Resposta inválida do servidor.")
+    return media.id
+  })
+}
+
+/** Bytes da imagem do chat, autenticados. Nunca é devolvido um URL do Storage. */
+export function fetchChatMedia(mediaId: string): Promise<Outcome<Blob>> {
+  return toOutcome(() =>
+    apiBlob("chat", "get-media", {
+      query: { media_id: assertUuid(mediaId, "Imagem") },
+    })
+  )
 }

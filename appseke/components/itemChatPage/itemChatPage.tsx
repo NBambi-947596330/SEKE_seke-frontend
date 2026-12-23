@@ -548,7 +548,7 @@ export default function ItemChatPage({
       const result = await sendMessage({
         conversationId,
         type: "image",
-        mediaUrl: upload.data,
+        mediaId: upload.data,
         content: caption?.trim() || undefined,
       });
       setSending(false);
