@@ -27,8 +27,8 @@ function AvailabilitySwitch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b81e5]/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60",
-        checked ? "bg-[#2b81e5]" : "bg-secondary"
+        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60",
+        checked ? "bg-primary" : "bg-secondary"
       )}
     >
       <span

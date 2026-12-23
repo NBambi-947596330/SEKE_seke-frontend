@@ -1,4 +1,10 @@
 import type { ReactNode } from "react"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
+const BRAND_MARK = `data:image/png;base64,${readFileSync(
+  join(process.cwd(), "public", "brand", "seke-mark.png")
+).toString("base64")}`
 
 /** Limita o texto para caber no cartão sem partir o desenho. */
 export function clampText(value: string | null | undefined, max: number): string {
@@ -38,21 +44,20 @@ export function SekeOgCard({
       <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
         <div
           style={{
-            width: 64,
-            height: 64,
+            width: 76,
+            height: 76,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             borderRadius: 18,
             background: "#FFFFFF",
-            color: "#0A3D91",
-            fontSize: 40,
-            fontWeight: 800,
+            padding: 8,
           }}
         >
-          S
+          {/* eslint-disable-next-line @next/next/no-img-element -- exigido pelo ImageResponse */}
+          <img src={BRAND_MARK} width={60} height={60} alt="" />
         </div>
-        <div style={{ fontSize: 38, fontWeight: 800, letterSpacing: 2 }}>SEKE</div>
+        <div style={{ fontSize: 42, fontWeight: 800, letterSpacing: -1 }}>Seke</div>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>

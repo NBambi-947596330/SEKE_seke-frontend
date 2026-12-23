@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { VideoFeedGalleryProvider } from "@/components/video-feed-gallery/video-feed-gallery-provider"
 import { refreshCurrentUser } from "@/lib/auth-client"
 import { getToken, markSessionValidated } from "@/lib/session"
+import { RoleThemeSync } from "@/components/Providers/role-theme-sync"
 
 export function Providers({ children }: { children: ReactNode }) {
   // No arranque valida a sessão guardada e atualiza os papéis da conta.
@@ -21,6 +22,7 @@ export function Providers({ children }: { children: ReactNode }) {
       enableSystem
       disableTransitionOnChange
     >
+      <RoleThemeSync />
       <VideoFeedGalleryProvider>
         {children}
       </VideoFeedGalleryProvider>

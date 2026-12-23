@@ -1,4 +1,4 @@
-import { Handshake } from "lucide-react"
+import Image from "next/image"
 import { cn } from "@/lib/utils"
 
 type SekeMarkProps = {
@@ -7,39 +7,41 @@ type SekeMarkProps = {
   size?: "sm" | "md"
 }
 
-const iconSizes = { sm: "h-9 w-9", md: "h-11 w-11" } as const
-const glyphSizes = { sm: "h-5 w-5", md: "h-6 w-6" } as const
-const wordSizes = { sm: "text-lg", md: "text-2xl" } as const
+const boxSizes = { sm: "size-9 rounded-xl", md: "size-11 rounded-2xl" } as const
+const imgSizes = { sm: 30, md: 38 } as const
+const wordSizes = { sm: "text-xl", md: "text-2xl" } as const
 
+/** Marca Seke com o símbolo novo em destaque. */
 export function SekeMark({
   variant = "dark",
   className,
   size = "sm",
 }: SekeMarkProps) {
-  const boxClass =
-    variant === "light"
-      ? "bg-white text-primary"
-      : "bg-primary text-primary-foreground"
-
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
-      <div
-        className={cn(
-          "flex shrink-0 items-center justify-center rounded-xl shadow-sm",
-          boxClass,
-          iconSizes[size]
-        )}
-      >
-        <Handshake className={glyphSizes[size]} aria-hidden />
-      </div>
       <span
         className={cn(
-          "font-bold tracking-tight leading-none",
+          "flex shrink-0 items-center justify-center bg-white shadow-sm ring-1 ring-black/5",
+          boxSizes[size]
+        )}
+      >
+        <Image
+          src="/brand/seke-mark.png"
+          alt=""
+          width={imgSizes[size]}
+          height={imgSizes[size]}
+          className="object-contain"
+          priority
+        />
+      </span>
+      <span
+        className={cn(
+          "font-bold leading-none tracking-tight",
           wordSizes[size],
           variant === "light" ? "text-white" : "text-foreground"
         )}
       >
-        SEKE
+        Seke
       </span>
     </div>
   )

@@ -44,7 +44,7 @@ export function getAppNavItems({
     if (role === "professional") {
       items.push({
         id: "active-requests",
-        href: "/?filtro=solicitacoes",
+        href: "/oportunidades",
         label: "Oportunidades",
         shortLabel: "Oportunidades",
         icon: ClipboardList,

@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { AlertCircle, Briefcase, PanelLeft, RefreshCcw, Users } from "lucide-react"
 import { HomeBecomeClientCard } from "@/components/home/home-become-client-card"
 import { ClientHome } from "@/components/home/client-home"
+import { ProfessionalHome } from "@/components/home/professional-home"
 import {
   HomeFeedPostSkeleton,
   HomeFeedSkeleton,
@@ -120,14 +121,23 @@ function useFeedPosts(sessionKey: string) {
 
 function HomeInner() {
   const { user, isLoading: authLoading } = useAuth()
-  const { role, isLoading: roleLoading } = useAccountRole()
+  const { role, roles, isLoading: roleLoading } = useAccountRole()
   const searchParams = useSearchParams()
-  const showingCommunity =
-    searchParams.get("filtro") === "profissionais" ||
-    searchParams.get("filtro") === "solicitacoes"
+  const showingCommunity = searchParams.get("filtro") === "profissionais"
 
-  if (!authLoading && !roleLoading && role === "client" && !showingCommunity) {
-    return <ClientHome userId={user?.id ?? null} userName={user?.name ?? ""} />
+  if (!authLoading && !roleLoading && !showingCommunity) {
+    if (role === "client") {
+      return <ClientHome userId={user?.id ?? null} userName={user?.name ?? ""} />
+    }
+    if (role === "professional") {
+      return (
+        <ProfessionalHome
+          userId={user?.id ?? null}
+          userName={user?.name ?? ""}
+          canBecomeClient={!roles.includes("client")}
+        />
+      )
+    }
   }
 
   return <CommunityHome />

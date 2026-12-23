@@ -7,6 +7,7 @@ import { ArrowLeft, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { MyOrdersPanel } from "@/components/profile/profile-marketplace-section"
 import { ClientOrders } from "@/components/orders/client-orders"
+import { ProfessionalProposals } from "@/components/orders/professional-proposals"
 import { useAccountRole } from "@/lib/use-account-role"
 import { useAuth } from "@/lib/use-auth"
 
@@ -67,6 +68,10 @@ export function MarketplacePage({ mode }: MarketplacePageProps) {
 
   if (mode === "client" && role === "client" && user) {
     return <ClientOrders userId={user.id} />
+  }
+
+  if (mode === "professional" && role === "professional" && user) {
+    return <ProfessionalProposals userId={user.id} />
   }
 
   return (

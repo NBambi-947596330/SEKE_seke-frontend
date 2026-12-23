@@ -4,18 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { BadgeCheck, CalendarDays, Eye, Loader2, MapPin, Pencil } from "lucide-react"
-import { HomeSidebarMetrics } from "@/components/home/home-sidebar-metrics"
+import { BadgeCheck, CalendarDays, Eye, FileText, Loader2, MapPin, Pencil } from "lucide-react"
 import { PersonalInfoForm } from "@/components/profile/personal-info-form"
 import { ProfessionalProfileForm } from "@/components/profile/professional-profile-form"
 import { ProfileLayoutSkeleton } from "@/components/profile/profile-layout-skeleton"
-import {
-  ProfileUserPostsCard,
-  ProfileUserPostsPanel,
-} from "@/components/profile/profile-user-posts-card"
+import { ProfileUserPostsPanel } from "@/components/profile/profile-user-posts-card"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/toaster"
-import { ACCOUNT_ROLE_LABELS } from "@/lib/account-role"
 import { refreshCurrentUser } from "@/lib/auth-client"
 import { fetchProfessionalProfile, updateCover } from "@/lib/professional-client"
 import { fetchProfileStats, updateAvatar } from "@/lib/profile-client"
@@ -256,161 +251,157 @@ export default function PerfilPage() {
     )
   }
 
-  return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      <aside className="order-2 space-y-6 lg:order-1 lg:col-span-3">
-        {role ? <HomeSidebarMetrics role={role} userId={profile.id} /> : null}
-        {isProfessional ? (
-          <ProfileUserPostsCard
-            active={showPosts}
-            onViewPosts={() => setShowPosts(true)}
-          />
-        ) : null}
-        {stats ? (
-          <section className="rounded-2xl border border-border/45 bg-card p-5">
-            <div className="mb-2 flex items-center justify-between text-sm">
-              <p className="font-semibold">Perfil completo</p>
-              <span className="tabular-nums">{completion}%</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-muted">
-              <div className="h-full bg-primary" style={{ width: `${completion}%` }} />
-            </div>
-            {stats.missing_fields.length > 0 ? (
-              <p className="mt-3 text-xs text-muted-foreground">
-                Falta: {stats.missing_fields.map((field) => field.label).join(", ")}.
-              </p>
-            ) : null}
-          </section>
-        ) : null}
-      </aside>
-
-      <div className="order-1 space-y-6 lg:order-2 lg:col-span-9">
-        {showPosts ? (
-          <ProfileUserPostsPanel
-            userId={profile.id}
-            authorName={profile.full_name}
-            onBack={() => setShowPosts(false)}
-          />
-        ) : (
-          <>
-            <section className="overflow-hidden rounded-2xl border border-border/45 bg-card">
-              <div className="relative h-28 bg-primary/15 sm:h-40">
-                {coverSrc ? (
-                  <Image
-                    src={coverSrc}
-                    alt=""
-                    fill
-                    className="object-cover"
-                    unoptimized
-                  />
-                ) : null}
-                {isProfessional ? (
-                  <ImagePicker
-                    label="Alterar imagem de capa"
-                    busy={coverBusy}
-                    className="top-3 right-3"
-                    onPick={(file) => void handleCover(file)}
-                  />
-                ) : null}
-              </div>
-              <div className="px-5 pb-6">
-                <div className="flex items-end justify-between gap-3">
-                  <div className="relative -mt-12 shrink-0">
-                    <Image
-                      src={avatarSrc}
-                      alt=""
-                      width={112}
-                      height={112}
-                      className="size-24 rounded-2xl border-4 border-card bg-muted object-cover sm:size-28"
-                      priority
-                      unoptimized={userAvatarSrcUnoptimized(avatarSrc)}
-                    />
-                    <ImagePicker
-                      label="Alterar foto de perfil"
-                      busy={avatarBusy}
-                      className="-right-2 -bottom-2"
-                      onPick={(file) => void handleAvatar(file)}
-                    />
-                  </div>
-                  {isProfessional ? (
-                    <Button asChild variant="outline" size="sm" className="mt-3">
-                      <Link href={`/categoria-profissional/${profile.id}`}>
-                        <Eye className="size-4" aria-hidden />
-                        Ver perfil público
-                      </Link>
-                    </Button>
-                  ) : null}
-                </div>
-                <h1 className="mt-4 flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">
-                  {profile.full_name}
-                  {isProfessional && professional?.is_verified ? (
-                    <BadgeCheck className="size-5 text-primary" aria-label="Verificado" />
-                  ) : null}
-                </h1>
-                <p className="text-sm text-muted-foreground">{profile.email}</p>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                  {role ? <span>{ACCOUNT_ROLE_LABELS[role]}</span> : null}
-                  {location ? (
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin size={14} aria-hidden />
-                      {location}
-                    </span>
-                  ) : null}
-                  {memberSince ? (
-                    <span className="inline-flex items-center gap-1">
-                      <CalendarDays size={14} aria-hidden />
-                      Desde {memberSince}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            </section>
-
-            <Card title="Informações pessoais">
-              <PersonalInfoForm
-                user={profile}
-                onSaved={(updated) => {
-                  setProfile((prev) => ({ ...prev, ...updated }))
-                  void loadStats()
-                }}
-              />
-            </Card>
-
-            {isProfessional ? (
-              <Card title="Perfil profissional">
-                {professional ? (
-                  <ProfessionalProfileForm
-                    profile={professional}
-                    onSaved={(updated) =>
-                      setProfessional((prev) => ({ ...prev, ...updated }))
-                    }
-                  />
-                ) : professionalError ? (
-                  <div className="py-6 text-center">
-                    <p className="text-sm text-destructive" role="alert">
-                      {professionalError}
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="mt-3"
-                      onClick={() => void loadProfessional()}
-                    >
-                      Tentar novamente
-                    </Button>
-                  </div>
-                ) : (
-                  <Loader2
-                    className="mx-auto my-8 size-5 animate-spin text-muted-foreground"
-                    aria-label="A carregar"
-                  />
-                )}
-              </Card>
-            ) : null}
-          </>
-        )}
+  if (showPosts) {
+    return (
+      <div className="mx-auto w-full max-w-3xl pb-10 pt-2">
+        <ProfileUserPostsPanel
+          userId={profile.id}
+          authorName={profile.full_name}
+          onBack={() => setShowPosts(false)}
+        />
       </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-6 pb-10 pt-2">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+            Perfil profissional
+          </p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            O meu perfil
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            A sua apresentação pública e os dados da sua conta.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/categoria-profissional/${profile.id}`}>
+              <Eye className="size-4" aria-hidden />
+              Ver perfil público
+            </Link>
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setShowPosts(true)}>
+            <FileText className="size-4" aria-hidden />
+            Publicações
+          </Button>
+        </div>
+      </header>
+
+      <section className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="relative h-20 bg-gradient-to-r from-primary/15 via-muted/40 to-card sm:h-24">
+          {coverSrc ? (
+            <Image src={coverSrc} alt="" fill className="object-cover" unoptimized />
+          ) : null}
+          <ImagePicker
+            label="Alterar imagem de capa"
+            busy={coverBusy}
+            className="top-3 right-3"
+            onPick={(file) => void handleCover(file)}
+          />
+        </div>
+        <div className="px-5 pb-5">
+          <div className="flex items-end gap-4">
+            <div className="relative -mt-10 shrink-0">
+              <Image
+                src={avatarSrc}
+                alt=""
+                width={88}
+                height={88}
+                className="size-20 rounded-2xl border-4 border-card bg-muted object-cover sm:size-22"
+                priority
+                unoptimized={userAvatarSrcUnoptimized(avatarSrc)}
+              />
+              <ImagePicker
+                label="Alterar foto de perfil"
+                busy={avatarBusy}
+                className="-right-1.5 -bottom-1.5"
+                onPick={(file) => void handleAvatar(file)}
+              />
+            </div>
+            <div className="min-w-0 flex-1 pb-1">
+              <h2 className="flex items-center gap-1.5 text-lg font-semibold">
+                <span className="truncate">{profile.full_name}</span>
+                {professional?.is_verified ? (
+                  <BadgeCheck className="size-4.5 shrink-0 text-primary" aria-label="Verificado" />
+                ) : null}
+              </h2>
+              <p className="truncate text-sm text-muted-foreground">{profile.email}</p>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            {location ? (
+              <span className="inline-flex items-center gap-1">
+                <MapPin size={14} aria-hidden />
+                {location}
+              </span>
+            ) : null}
+            {memberSince ? (
+              <span className="inline-flex items-center gap-1">
+                <CalendarDays size={14} aria-hidden />
+                Desde {memberSince}
+              </span>
+            ) : null}
+          </div>
+          {stats && completion < 100 ? (
+            <div className="mt-4 border-t border-border pt-3">
+              <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                <span>Perfil {completion}% completo</span>
+                {stats.missing_fields.length > 0 ? (
+                  <span>Falta: {stats.missing_fields.map((field) => field.label).join(", ")}</span>
+                ) : null}
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className="h-full bg-primary" style={{ width: `${completion}%` }} />
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      <Card title="Informações pessoais">
+        <PersonalInfoForm
+          user={profile}
+          onSaved={(updated) => {
+            setProfile((prev) => ({ ...prev, ...updated }))
+            void loadStats()
+          }}
+        />
+      </Card>
+
+      <Card title="Perfil profissional">
+        {professional ? (
+          <ProfessionalProfileForm
+            profile={professional}
+            onSaved={(updated) =>
+              setProfessional((prev) => ({ ...prev, ...updated }))
+            }
+          />
+        ) : professionalError ? (
+          <div className="py-6 text-center">
+            <p className="text-sm text-destructive" role="alert">
+              {professionalError}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-3"
+              onClick={() => void loadProfessional()}
+            >
+              Tentar novamente
+            </Button>
+          </div>
+        ) : (
+          <Loader2
+            className="mx-auto my-8 size-5 animate-spin text-muted-foreground"
+            aria-label="A carregar"
+          />
+        )}
+      </Card>
     </div>
   )
 }
