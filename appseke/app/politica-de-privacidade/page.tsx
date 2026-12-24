@@ -1,8 +1,20 @@
 import Link from "next/link"
 
 export const metadata = {
-  title: "Política de Privacidade | Seke",
+  title: "Política de Privacidade",
   description: "Política de privacidade da plataforma Seke",
+  alternates: { canonical: "/politica-de-privacidade" },
+  openGraph: {
+    title: "Política de Privacidade | Seke",
+    description: "Política de privacidade da plataforma Seke",
+    url: "/politica-de-privacidade",
+    type: "website" as const,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Política de Privacidade | Seke",
+    description: "Política de privacidade da plataforma Seke",
+  },
 }
 
 export default function PoliticaDePrivacidadePage() {

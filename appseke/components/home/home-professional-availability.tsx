@@ -5,18 +5,9 @@ import { Loader2, UserCheck } from "lucide-react"
 import { useToast } from "@/components/ui/toaster"
 import {
   fetchProfessionalProfile,
-  updateProfessionalAvailability,
+  updateProfessionalProfile,
 } from "@/lib/professional-client"
 import { cn } from "@/lib/utils"
-
-interface HomeProfessionalAvailabilityProps {
-  userId: string | null
-}
-
-function getSessionToken(): string | null {
-  if (typeof window === "undefined") return null
-  return window.sessionStorage.getItem("auth_token")
-}
 
 function AvailabilitySwitch({
   checked,
@@ -36,8 +27,8 @@ function AvailabilitySwitch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2b81e5]/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60",
-        checked ? "bg-[#2b81e5]" : "bg-secondary"
+        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60",
+        checked ? "bg-primary" : "bg-secondary"
       )}
     >
       <span
@@ -51,9 +42,7 @@ function AvailabilitySwitch({
   )
 }
 
-export function HomeProfessionalAvailability({
-  userId,
-}: HomeProfessionalAvailabilityProps) {
+export function HomeProfessionalAvailability() {
   const toast = useToast()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -61,70 +50,36 @@ export function HomeProfessionalAvailability({
   const [loaded, setLoaded] = useState(false)
 
   const loadAvailability = useCallback(async () => {
-    const token = getSessionToken()
-    if (!token || !userId) {
-      setLoading(false)
-      setLoaded(false)
-      return
-    }
-
-    setLoading(true)
-    try {
-      const result = await fetchProfessionalProfile(token, userId)
-      if (!result.success) {
-        setLoaded(false)
-        toast.error(result.error)
-        return
-      }
-
-      setIsAvailable(result.fields.is_available)
+    const result = await fetchProfessionalProfile()
+    if (result.success) {
+      setIsAvailable(result.data.is_available)
       setLoaded(true)
-    } finally {
-      setLoading(false)
     }
-  }, [userId, toast])
+    setLoading(false)
+  }, [])
 
   useEffect(() => {
+    // Carga inicial: o estado só muda depois da resposta.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAvailability()
   }, [loadAvailability])
 
   const handleToggle = async (nextAvailable: boolean) => {
-    const token = getSessionToken()
-    if (!token || !userId) {
-      toast.error("Inicie sessão para alterar a disponibilidade.")
-      return
-    }
-
     const previous = isAvailable
     setIsAvailable(nextAvailable)
     setSaving(true)
-
-    try {
-      const result = await updateProfessionalAvailability(
-        {
-          user_id: userId,
-          is_available: nextAvailable,
-        },
-        token
-      )
-
-      if (!result.success) {
-        setIsAvailable(previous)
-        toast.error(result.error)
-        return
-      }
-
-      toast.success(
-        nextAvailable
-          ? "Está disponível para novos serviços."
-          : "Está indisponível para novos serviços."
-      )
-    } catch {
+    const result = await updateProfessionalProfile({ is_available: nextAvailable })
+    setSaving(false)
+    if (!result.success) {
       setIsAvailable(previous)
-      toast.error("Erro de ligação. Tente novamente.")
-    } finally {
-      setSaving(false)
+      toast.error(result.error)
+      return
     }
+    toast.success(
+      nextAvailable
+        ? "Está disponível para novos serviços."
+        : "Está indisponível para novos serviços."
+    )
   }
 
   return (
@@ -160,8 +115,8 @@ export function HomeProfessionalAvailability({
               </p>
               <p className="text-xs text-muted-foreground leading-tight mt-0.5">
                 {isAvailable
-                  ? "Clientes podem solicitar os seus serviços."
-                  : "Não receberá novos pedidos."}
+                  ? "Aparece como disponível para os clientes."
+                  : "Aparece como indisponível para os clientes."}
               </p>
             </div>
             <AvailabilitySwitch

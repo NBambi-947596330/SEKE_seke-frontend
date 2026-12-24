@@ -6,14 +6,12 @@ import Link from "next/link"
 import {
   X,
   UserCog,
-  Users,
   LayoutGrid,
   Settings,
 } from "lucide-react"
 
 const items = [
   { label: "Gerir conta", href: "/perfil", icon: UserCog },
-  { label: "Seguidores", href: "/conexoes", icon: Users },
   { label: "Categorias", href: "/categoria-profissional", icon: LayoutGrid },
   { label: "Configurações", href: "/configuracoes", icon: Settings },
 ] as const

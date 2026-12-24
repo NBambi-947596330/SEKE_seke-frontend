@@ -11,10 +11,6 @@ const FULL_HEIGHT_PAGES = ["/chat", "/profissional/mensagens"]
 const footerLinks = [
   { label: "Privacidade", href: "/politica-de-privacidade" },
   { label: "Termos", href: "/termos-de-uso" },
-  { label: "Publicidade", href: "#" },
-  { label: "Escolhas para anúncios", href: "#" },
-  { label: "Cookies", href: "#" },
-  { label: "Mais", href: "#" },
 ]
 
 export function Footer() {

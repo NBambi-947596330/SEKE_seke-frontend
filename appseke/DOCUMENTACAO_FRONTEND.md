@@ -1,5 +1,9 @@
 # Documentação do Frontend — SEKE
 
+> ⚠️ **Dezembro de 2026:** a integração com a API mudou. O que este documento
+> diz sobre rotas BFF, API do Render, NextAuth, variáveis de ambiente e módulos
+> `lib/` está desatualizado. Ver [INTEGRACAO_API.md](INTEGRACAO_API.md).
+
 **Projeto:** SEKE — Plataforma de Conexões e Oportunidades (Angola)  
 **Repositório:** `SEKE_seke-frontend` / pasta `appseke`  
 **Versão da aplicação:** 0.1.0  

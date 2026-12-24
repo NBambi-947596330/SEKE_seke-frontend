@@ -1,19 +1,16 @@
 import {
-  CalendarCheck2,
+  ClipboardCheck,
   MessageSquareText,
-  ShieldCheck,
-  Star,
   UsersRound,
 } from "lucide-react";
-import { OverlappingAvatars } from "@/components/auth/overlapping-avatars";
 import { SekeMark } from "@/components/auth/seke-mark";
 import { cn } from "@/lib/utils";
 
 const FEATURES = [
   {
     icon: UsersRound,
-    title: "Profissionais verificados",
-    description: "Perfis completos com avaliações reais de outros clientes.",
+    title: "Propostas para comparar",
+    description: "Publique um pedido e receba preço, prazo e mensagem de cada profissional.",
   },
   {
     icon: MessageSquareText,
@@ -21,9 +18,9 @@ const FEATURES = [
     description: "Converse com o profissional antes de fechar qualquer serviço.",
   },
   {
-    icon: CalendarCheck2,
-    title: "Agendamentos simples",
-    description: "Marque e acompanhe todos os seus serviços num só lugar.",
+    icon: ClipboardCheck,
+    title: "Tudo no mesmo sítio",
+    description: "Acompanhe cada serviço, do pedido à conclusão.",
   },
 ];
 
@@ -56,8 +53,8 @@ export function AuthBrandPanel({ className }: { className?: string }) {
             </h2>
             <p className="animate-in max-w-md text-base leading-relaxed text-white/80 fade-in-0 slide-in-from-right-6 duration-700 delay-300 fill-mode-backwards motion-reduce:animate-none">
               Na SEKE, clientes e profissionais encontram-se num só lugar:
-              pesquise serviços, compare avaliações, fale directamente e agenda
-              com confiança.
+              publique um pedido, compare propostas e fale directamente com quem
+              vai fazer o trabalho.
             </p>
 
             <div className="space-y-4">
@@ -83,29 +80,6 @@ export function AuthBrandPanel({ className }: { className?: string }) {
               })}
             </div>
           </div>
-
-          <footer className="animate-in fade-in-0 slide-in-from-bottom-4 duration-700 delay-600 fill-mode-backwards motion-reduce:animate-none">
-            <div className="flex items-center gap-4 rounded-2xl bg-white/10 p-4 ring-1 ring-white/20 backdrop-blur-sm">
-              <OverlappingAvatars size="sm" count="1.2mil+" />
-              <div className="min-w-0 text-left">
-                <div className="flex items-center gap-1.5" aria-label="Avaliação 4,9 de 5">
-                  <span className="flex shrink-0 gap-0.5" aria-hidden>
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star
-                        key={i}
-                        className="h-4 w-4 fill-amber-300 text-amber-300"
-                      />
-                    ))}
-                  </span>
-                  <span className="font-semibold">4.9/5</span>
-                </div>
-                <p className="mt-0.5 line-clamp-2 text-sm leading-snug text-white/75">
-                  <ShieldCheck className="mr-1 inline h-4 w-4 shrink-0" aria-hidden />
-                  Recomendado por quem já contratou profissionais na SEKE.
-                </p>
-              </div>
-            </div>
-          </footer>
         </div>
       </div>
     </aside>

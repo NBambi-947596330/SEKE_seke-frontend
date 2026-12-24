@@ -4,201 +4,111 @@ import { useCallback, useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import Image from "next/image"
 import Link from "next/link"
-import { BadgeCheck, Loader2, MapPin, Star, X } from "lucide-react"
+import { Loader2, MapPin, MessageSquare, X } from "lucide-react"
+import { ConfirmDialog } from "@/components/confirm-dialog/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/toaster"
-import { acceptProposal, rejectProposal } from "@/lib/proposals-client"
-import { fetchServiceRequestById } from "@/lib/service-request-client"
+import { buildMessagesHref } from "@/lib/chat-href"
+import { ServiceMediaThumbs } from "@/components/orders/service-media"
+import {
+  PROPOSAL_STATUS,
+  acceptProposal,
+  fetchProposals,
+  fetchService,
+  formatKz,
+} from "@/lib/orders-client"
 import { resolveUserAvatarUrl, userAvatarSrcUnoptimized } from "@/lib/user-avatar"
 import { cn } from "@/lib/utils"
-import type {
-  ServiceRequestDetail,
-  ServiceRequestProposalDetail,
-} from "@/types/service-request"
-
-function getSessionToken(): string | null {
-  if (typeof window === "undefined") return null
-  return window.sessionStorage.getItem("auth_token")
-}
-
-function formatPrice(value: string | number | null | undefined): string {
-  const num = Number(value)
-  if (!Number.isFinite(num)) return "—"
-  return `${num.toLocaleString("pt-PT")} Kz`
-}
-
-function formatDuration(minutes: number | null | undefined): string {
-  if (!minutes || minutes <= 0) return "—"
-  if (minutes < 60) return `${minutes} min`
-  const hours = Math.floor(minutes / 60)
-  const rest = minutes % 60
-  return rest > 0 ? `${hours}h ${rest}min` : `${hours}h`
-}
-
-function formatBudget(min: string | number, max: string | number): string {
-  const minNum = Number(min)
-  const maxNum = Number(max)
-  if (Number.isFinite(minNum) && Number.isFinite(maxNum)) {
-    return `${minNum.toLocaleString("pt-PT")} – ${maxNum.toLocaleString("pt-PT")} Kz`
-  }
-  if (Number.isFinite(maxNum)) return `${maxNum.toLocaleString("pt-PT")} Kz`
-  if (Number.isFinite(minNum)) return `${minNum.toLocaleString("pt-PT")} Kz`
-  return "—"
-}
-
-function isPendingProposal(proposal: ServiceRequestProposalDetail): boolean {
-  const status = proposal.status?.toLowerCase() ?? "pending"
-  return status === "pending" || status === "submitted" || status === "open"
-}
-
-function proposalStatusLabel(status?: string): string {
-  const normalized = status?.toLowerCase() ?? "pending"
-  if (normalized === "accepted") return "Aceite"
-  if (normalized === "rejected") return "Rejeitada"
-  if (normalized === "pending") return "Pendente"
-  return status ?? "Pendente"
-}
+import type { Proposal, Service } from "@/types/api"
 
 export interface ItemPropostasGerirProps {
-  serviceRequestId: string
+  serviceId: string
   servico?: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  onProposalAccepted?: (proposalId: string) => void
-  onProposalRejected?: (proposalId: string) => void
+  /** O pedido mudou de estado (proposta aceite ou dados desatualizados). */
+  onChanged: () => void
 }
 
+/** Painel do cliente com as propostas recebidas num pedido. */
 export function ItemPropostasGerir({
-  serviceRequestId,
+  serviceId,
   servico,
   open,
   onOpenChange,
-  onProposalAccepted,
-  onProposalRejected,
+  onChanged,
 }: ItemPropostasGerirProps) {
   const toast = useToast()
-  const [detail, setDetail] = useState<ServiceRequestDetail | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [service, setService] = useState<Service | null>(null)
+  const [proposals, setProposals] = useState<Proposal[]>([])
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [processingId, setProcessingId] = useState<string | null>(null)
-  const [processingAction, setProcessingAction] = useState<
-    "accept" | "reject" | null
-  >(null)
+  const [accepting, setAccepting] = useState<Proposal | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
   const close = useCallback(() => onOpenChange(false), [onOpenChange])
 
-  const loadDetail = useCallback(async () => {
-    const token = getSessionToken()
-    if (!token) {
-      setError("Inicie sessão para ver as propostas.")
-      return
+  const load = useCallback(async () => {
+    const [detail, list] = await Promise.all([
+      fetchService(serviceId),
+      fetchProposals(serviceId),
+    ])
+    if (detail.success && list.success) {
+      setService(detail.data.service)
+      setProposals(list.data)
+      setError(null)
+    } else {
+      setError(
+        !detail.success ? detail.error : !list.success ? list.error : null
+      )
     }
-
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await fetchServiceRequestById(serviceRequestId, token)
-      if (!result.success) {
-        setError(result.error)
-        setDetail(null)
-        return
-      }
-      setDetail(result.data)
-    } catch {
-      setError("Erro de ligação. Tente novamente.")
-      setDetail(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [serviceRequestId])
+    setLoading(false)
+  }, [serviceId])
 
   useEffect(() => {
     if (!open) return
-    void loadDetail()
-  }, [open, loadDetail])
+    // Carga inicial: o estado só muda depois da resposta.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load()
+  }, [open, load])
 
   useEffect(() => {
     if (!open) return
-    const prev = document.body.style.overflow
+    const previous = document.body.style.overflow
     document.body.style.overflow = "hidden"
     return () => {
-      document.body.style.overflow = prev
+      document.body.style.overflow = previous
     }
   }, [open])
 
   useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close()
+    if (!open || accepting) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [open, close])
+  }, [open, accepting, close])
 
-  const handleAction = useCallback(
-    async (proposalId: string, action: "accept" | "reject") => {
-      const token = getSessionToken()
-      if (!token) {
-        toast.error("Inicie sessão para gerir propostas.")
-        return
-      }
+  const handleAccept = async () => {
+    if (!accepting) return
+    setSubmitting(true)
+    const result = await acceptProposal(accepting.id)
+    setSubmitting(false)
+    setAccepting(null)
 
-      setProcessingId(proposalId)
-      setProcessingAction(action)
-      try {
-        const result =
-          action === "accept"
-            ? await acceptProposal(proposalId, token)
-            : await rejectProposal(proposalId, token)
+    if (result.success) toast.success("Proposta aceite. O serviço está em andamento.")
+    else toast.error(result.error)
 
-        if (!result.success) {
-          toast.error(result.error)
-          return
-        }
-
-        toast.success(
-          action === "accept"
-            ? "Proposta aceite com sucesso."
-            : "Proposta rejeitada."
-        )
-
-        setDetail((prev) =>
-          prev
-            ? {
-                ...prev,
-                proposals: prev.proposals.map((item) =>
-                  item.id === proposalId
-                    ? {
-                        ...item,
-                        status: action === "accept" ? "accepted" : "rejected",
-                      }
-                    : item
-                ),
-              }
-            : prev
-        )
-
-        if (action === "accept") {
-          onProposalAccepted?.(proposalId)
-        } else {
-          onProposalRejected?.(proposalId)
-        }
-      } catch {
-        toast.error("Erro de ligação. Tente novamente.")
-      } finally {
-        setProcessingId(null)
-        setProcessingAction(null)
-      }
-    },
-    [toast, onProposalAccepted, onProposalRejected]
-  )
-
-  const proposals = detail?.proposals ?? []
-  const title =
-    detail?.title?.trim() || servico || detail?.category_name || "Solicitação"
-  const totalProposals = Number(detail?.total_proposals) || proposals.length
+    if (result.success || result.statusCode === 409) {
+      await load()
+      onChanged()
+    }
+  }
 
   if (!open) return null
+
+  const title = service?.title ?? servico ?? "Pedido"
 
   return createPortal(
     <div
@@ -217,10 +127,7 @@ export function ItemPropostasGerir({
       <aside className="absolute top-0 right-0 z-10 flex h-full w-full max-w-md flex-col bg-card shadow-2xl animate-in slide-in-from-right duration-300">
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-4">
           <div className="min-w-0">
-            <h2
-              id="propostas-panel-title"
-              className="text-lg font-semibold text-foreground"
-            >
+            <h2 id="propostas-panel-title" className="text-lg font-semibold text-foreground">
               Propostas recebidas
             </h2>
             <p className="mt-0.5 text-sm text-muted-foreground">
@@ -245,166 +152,120 @@ export function ItemPropostasGerir({
             </div>
           ) : error ? (
             <div className="space-y-3 py-6 text-center">
-              <p className="text-sm text-destructive">{error}</p>
-              <Button type="button" variant="outline" onClick={() => void loadDetail()}>
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
+              <Button type="button" variant="outline" onClick={() => void load()}>
                 Tentar novamente
               </Button>
             </div>
           ) : (
             <div className="space-y-4">
-              {detail ? (
+              {service ? (
                 <div className="rounded-lg border border-border bg-muted/80 p-3 text-sm">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-medium text-foreground">{title}</p>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {totalProposals} proposta{totalProposals !== 1 ? "s" : ""}
-                    </span>
-                  </div>
-                  {detail.description ? (
-                    <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                      {detail.description}
-                    </p>
-                  ) : null}
+                  <p className="font-medium text-foreground">{service.title}</p>
+                  <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">
+                    {service.description}
+                  </p>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>Orçamento: {formatBudget(detail.budget_min, detail.budget_max)}</span>
-                    {detail.location_text ? (
+                    <span>Orçamento: {formatKz(service.budget)}</span>
+                    {service.location ? (
                       <span className="inline-flex items-center gap-1">
                         <MapPin className="size-3" aria-hidden />
-                        {detail.location_text}
+                        {service.location}
                       </span>
                     ) : null}
                   </div>
+                  <ServiceMediaThumbs
+                    media={service.media}
+                    title={service.title}
+                    className="mt-3"
+                  />
                 </div>
               ) : null}
 
               {proposals.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  Ainda não há propostas para esta solicitação.
+                  Ainda não há propostas para este pedido.
                 </p>
               ) : (
                 <ul className="flex flex-col gap-2">
                   {proposals.map((proposal) => {
-                    const avatarSrc = resolveUserAvatarUrl(proposal.professional_photo)
-                    const pending = isPendingProposal(proposal)
-                    const isProcessing = processingId === proposal.id
-                    const rating = Number(proposal.professional_rating)
-                    const hasRating = Number.isFinite(rating) && rating > 0
-                    const reviews = Number(proposal.professional_total_reviews) || 0
+                    const name = proposal.professional?.full_name ?? "Profissional"
+                    const avatarSrc = resolveUserAvatarUrl(
+                      proposal.professional?.profile_photo_url
+                    )
+                    const status = PROPOSAL_STATUS[proposal.status]
+                    // A API aceitaria propostas retiradas: só mostrar nas pendentes.
+                    const canAccept =
+                      service?.status === "open" && proposal.status === "pending"
 
                     return (
                       <li
                         key={proposal.id}
-                        className="rounded-lg border border-border bg-muted/80 p-3 transition-colors hover:border-primary/40 hover:bg-primary/5"
+                        className="rounded-lg border border-border bg-muted/80 p-3"
                       >
                         <div className="flex items-start gap-3">
-                          <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-card ring-1 ring-border">
-                            <Image
-                              src={avatarSrc}
-                              alt={proposal.professional_name ?? "Profissional"}
-                              width={40}
-                              height={40}
-                              className="size-full object-cover"
-                              unoptimized={userAvatarSrcUnoptimized(avatarSrc)}
-                            />
-                          </span>
+                          <Image
+                            src={avatarSrc}
+                            alt=""
+                            width={40}
+                            height={40}
+                            className="size-10 shrink-0 rounded-md object-cover ring-1 ring-border"
+                            unoptimized={userAvatarSrcUnoptimized(avatarSrc)}
+                          />
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <p className="truncate text-sm font-medium text-foreground">
-                                    {proposal.professional_name?.trim() || "Profissional"}
-                                  </p>
-                                  {proposal.professional_is_verified ? (
-                                    <BadgeCheck
-                                      className="size-3.5 shrink-0 text-primary"
-                                      aria-label="Profissional verificado"
-                                    />
-                                  ) : null}
-                                </div>
-                                <p className="mt-0.5 text-xs text-muted-foreground">
-                                  {formatPrice(proposal.price)} ·{" "}
-                                  {formatDuration(proposal.estimated_duration)}
-                                </p>
-                                {hasRating || reviews > 0 ? (
-                                  <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground">
-                                    <Star
-                                      className="size-3 fill-amber-400 text-amber-400"
-                                      aria-hidden
-                                    />
-                                    {hasRating ? rating.toFixed(1) : "—"}
-                                    {reviews > 0 ? ` (${reviews})` : ""}
-                                  </p>
-                                ) : null}
-                              </div>
-                              {!pending ? (
-                                <span
-                                  className={cn(
-                                    "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium",
-                                    proposal.status.toLowerCase() === "accepted"
-                                      ? "border-emerald-100 bg-emerald-50 text-emerald-700"
-                                      : proposal.status.toLowerCase() === "rejected"
-                                        ? "border-border bg-secondary text-muted-foreground"
-                                        : "border-primary/30 bg-primary/10 text-primary"
-                                  )}
-                                >
-                                  {proposalStatusLabel(proposal.status)}
-                                </span>
-                              ) : null}
-                            </div>
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {name}
+                            </p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {formatKz(proposal.price)}
+                              {proposal.estimated_time
+                                ? ` · ${proposal.estimated_time}`
+                                : ""}
+                            </p>
                           </div>
+                          <span
+                            className={cn(
+                              "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium",
+                              status.className
+                            )}
+                          >
+                            {status.label}
+                          </span>
                         </div>
 
-                        {proposal.message ? (
-                          <p className="mt-2 text-sm text-muted-foreground">{proposal.message}</p>
-                        ) : null}
+                        <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                          {proposal.message}
+                        </p>
 
-                        {proposal.professional_bio?.trim() ? (
-                          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                            {proposal.professional_bio}
-                          </p>
-                        ) : null}
+                        <div className="mt-2 flex items-center gap-4 text-xs font-medium text-primary">
+                          <Link
+                            href={`/categoria-profissional/${proposal.professional_id}`}
+                            onClick={close}
+                            className="hover:underline"
+                          >
+                            Ver perfil
+                          </Link>
+                          <Link
+                            href={buildMessagesHref({ id: proposal.professional_id, name })}
+                            onClick={close}
+                            className="inline-flex items-center gap-1 hover:underline"
+                          >
+                            <MessageSquare className="size-3" aria-hidden />
+                            Enviar mensagem
+                          </Link>
+                        </div>
 
-                        <Link
-                          href={`/categoria-profissional/${encodeURIComponent(proposal.professional_id)}`}
-                          onClick={close}
-                          className="mt-2 inline-block text-xs font-medium text-primary no-underline hover:underline"
-                        >
-                          Ver perfil
-                        </Link>
-
-                        {pending ? (
-                          <div className="mt-3 flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => void handleAction(proposal.id, "accept")}
-                              disabled={isProcessing}
-                              className="flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-sm bg-primary text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-60"
-                            >
-                              {isProcessing && processingAction === "accept" ? (
-                                <>
-                                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                                  A aceitar…
-                                </>
-                              ) : (
-                                "Aceitar"
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleAction(proposal.id, "reject")}
-                              disabled={isProcessing}
-                              className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-card py-2 text-sm text-muted-foreground transition-colors hover:bg-accent disabled:opacity-60"
-                            >
-                              {isProcessing && processingAction === "reject" ? (
-                                <>
-                                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                                  A rejeitar…
-                                </>
-                              ) : (
-                                "Rejeitar"
-                              )}
-                            </button>
-                          </div>
+                        {canAccept ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="mt-3 w-full"
+                            onClick={() => setAccepting(proposal)}
+                          >
+                            Aceitar proposta
+                          </Button>
                         ) : null}
                       </li>
                     )
@@ -415,6 +276,22 @@ export function ItemPropostasGerir({
           )}
         </div>
       </aside>
+
+      <ConfirmDialog
+        open={accepting !== null}
+        onOpenChange={(next) => {
+          if (!next) setAccepting(null)
+        }}
+        title="Aceitar proposta"
+        description={
+          accepting
+            ? `Aceitar a proposta de ${accepting.professional?.full_name ?? "este profissional"} por ${formatKz(accepting.price)}? As restantes propostas são rejeitadas e o pedido já não pode ser cancelado.`
+            : ""
+        }
+        confirmLabel="Aceitar"
+        onConfirm={() => void handleAccept()}
+        loading={submitting}
+      />
     </div>,
     document.body
   )

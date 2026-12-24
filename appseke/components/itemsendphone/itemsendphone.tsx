@@ -50,7 +50,7 @@ export function ItemSendPhone() {
         }
 
         toast.success(
-          result.message ?? "Código enviado. Verifique o seu e-mail."
+          "Se existir uma conta com este e-mail, receberá um código de 6 dígitos."
         )
         router.push("/auth/sendotpcode")
       } catch {

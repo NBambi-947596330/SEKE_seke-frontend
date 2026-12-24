@@ -1,909 +1,494 @@
-'use client';
+"use client"
 
-import { Suspense, useState, useMemo, useEffect, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import HeroSection from "@/components/itemheaderpost/itemheaderpost";
-import ItemPostProfissonal from "@/components/itempostprofissional/itempostprofissional";
-import { ItemPostCriar } from "@/components/itempostcriar/itempostcriar";
-import { ItemSolicitacaoCriar } from "@/components/itemsolicitacaocriar/itemsolicitacaocriar";
-
-import { Users, Briefcase, AlertCircle, RefreshCcw, PanelLeft } from 'lucide-react';
-import SolicitacaoCliente from '@/components/itempostclients/itempostclient';
-import { ItemPropostaEnviar } from '@/components/itempropostaenviar/itempropostaenviar';
-import { ItemPropostasGerir } from '@/components/itempropostasgerir/itempropostasgerir';
-import { Button } from '@/components/ui/button';
-import { useToast } from '@/components/ui/toaster';
-import { fetchHomeFeed } from '@/lib/feed-client';
-import { postDetailToProfissionalFeedRow, postRecordToPostDetail } from '@/lib/feed-map';
-import type {
-  FollowUserResponse,
-  LikePostResponse,
-  PostDetail,
-  PostRecord,
-} from '@/types/post';
-import type { GlobalFeedPagination } from '@/types/feed';
-import {
-  type FeedItem,
-  type ProfissionalFeedRow,
-  type SolicitacaoFeedRow,
-  toProfissionalFeedItem,
-  toSolicitacaoFeedItem,
-} from '@/types/home-feed';
-import { fetchHomeServiceRequests } from '@/lib/service-request-client';
-import { serviceRequestToSolicitacaoRow } from '@/lib/service-request-map';
-import type { MarketplaceServiceRequest, ServiceRequestPagination } from '@/types/service-request';
-import { useAccountRole } from '@/lib/use-account-role';
-import { sameUserId, useViewerUserId } from '@/lib/viewer-user-id';
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import Image from "next/image"
+import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
+import { AlertCircle, Briefcase, PanelLeft, RefreshCcw, Users } from "lucide-react"
+import { HomeBecomeClientCard } from "@/components/home/home-become-client-card"
+import { ClientHome } from "@/components/home/client-home"
+import { ProfessionalHome } from "@/components/home/professional-home"
 import {
   HomeFeedPostSkeleton,
   HomeFeedSkeleton,
-} from '@/components/home/home-feed-skeleton';
-import { HomeSidebarMetrics } from '@/components/home/home-sidebar-metrics';
-import { HomeProfessionalAvailability } from '@/components/home/home-professional-availability';
-import { HomeFindProfessionalCard } from '@/components/home/home-find-professional-card';
-import { HomeBecomeClientCard } from '@/components/home/home-become-client-card';
-import { HomeUserProfileCard } from '@/components/home/home-user-profile-card';
-import { HomeSidebarPanel } from '@/components/home/home-sidebar-panel';
-import { useAuth } from '@/lib/use-auth';
-import { useVideoFeedGallery } from '@/components/video-feed-gallery/video-feed-gallery-provider';
+} from "@/components/home/home-feed-skeleton"
+import { HomeFindProfessionalCard } from "@/components/home/home-find-professional-card"
+import { HomeProfessionalAvailability } from "@/components/home/home-professional-availability"
+import { HomeSidebarMetrics } from "@/components/home/home-sidebar-metrics"
+import { HomeSidebarPanel } from "@/components/home/home-sidebar-panel"
+import { HomeUserProfileCard } from "@/components/home/home-user-profile-card"
+import HeroSection from "@/components/itemheaderpost/itemheaderpost"
+import SolicitacaoCliente from "@/components/itempostclients/itempostclient"
+import { ItemPostCriar } from "@/components/itempostcriar/itempostcriar"
+import ItemPostProfissonal from "@/components/itempostprofissional/itempostprofissional"
+import { ItemPropostaEnviar } from "@/components/itempropostaenviar/itempropostaenviar"
+import { ItemPropostasGerir } from "@/components/itempropostasgerir/itempropostasgerir"
+import { ItemSolicitacaoCriar } from "@/components/itemsolicitacaocriar/itemsolicitacaocriar"
+import { Button } from "@/components/ui/button"
+import { useVideoFeedGallery } from "@/components/video-feed-gallery/video-feed-gallery-provider"
+import { categoryName } from "@/lib/categories"
+import { fetchHomeFeed } from "@/lib/feed-client"
+import { postToFeedRow, serviceToFeedRow } from "@/lib/feed-map"
+import { fetchHomeServices } from "@/lib/orders-client"
+import { fetchProfessionals } from "@/lib/professionals-client"
+import { useAccountRole } from "@/lib/use-account-role"
+import { useAuth } from "@/lib/use-auth"
+import { resolveUserAvatarUrl, userAvatarSrcUnoptimized } from "@/lib/user-avatar"
+import { cn } from "@/lib/utils"
+import type { PublicProfessional, Service } from "@/types/api"
+import type { FeedItem } from "@/types/home-feed"
+import type { PostDetail } from "@/types/post"
 
-function getSessionToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return window.sessionStorage.getItem('auth_token');
-}
+const FEED_LIMIT = 20
+const SERVICES_LIMIT = 20
 
-function FeedErrorEmptyState({
+const FILTERS = ["todos", "solicitacoes", "profissionais"] as const
+type Filter = (typeof FILTERS)[number]
+
+function FeedErrorState({
   message,
   onRetry,
 }: {
-  message: string;
-  onRetry: () => void;
+  message: string
+  onRetry: () => void
 }) {
   return (
-    <div
-      className="w-full py-12 sm:py-16 grid place-items-center"
-      role="alert"
-      aria-live="polite"
-    >
-      <div className="max-w-md w-full rounded-lg bg-card px-6 py-8 text-center">
-        <div className="mx-auto mb-4 grid size-12 place-items-center rounded-full bg-destructive/10 text-destructive">
-          <AlertCircle className="size-6" aria-hidden />
-        </div>
-        <h3 className="text-base font-semibold text-foreground">
-          Não foi possível carregar o feed
-        </h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {message?.trim() ? message : 'Verifique a sua ligação e tente novamente.'}
-        </p>
-        <div className="mt-5 flex justify-center">
-          <Button
-            type="button"
-            onClick={onRetry}
-            className="gap-2 bg-primary text-primary-foreground hover:opacity-90"
-          >
-            <RefreshCcw className="size-4" aria-hidden />
-            Tentar novamente
-          </Button>
-        </div>
+    <div className="py-10 text-center" role="alert">
+      <div className="mx-auto mb-4 grid size-12 place-items-center rounded-full bg-destructive/10 text-destructive">
+        <AlertCircle className="size-6" aria-hidden />
       </div>
+      <p className="text-sm text-muted-foreground">{message}</p>
+      <Button type="button" onClick={onRetry} className="mt-5">
+        <RefreshCcw className="size-4" aria-hidden />
+        Tentar novamente
+      </Button>
     </div>
-  );
+  )
+}
+
+/** Publicações do feed, por páginas. */
+function useFeedPosts(sessionKey: string) {
+  const [posts, setPosts] = useState<PostDetail[]>([])
+  const [page, setPage] = useState(1)
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    void fetchHomeFeed(page, FEED_LIMIT).then((result) => {
+      if (cancelled) return
+      if (result.success) {
+        const { posts: items, hasMore: more } = result.data
+        setPosts((prev) => {
+          if (page === 1) return items
+          const known = new Set(prev.map((post) => post.id))
+          return [...prev, ...items.filter((post) => !known.has(post.id))]
+        })
+        setHasMore(more)
+        setError(null)
+      } else {
+        setError(result.error)
+      }
+      setLoading(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [page, reloadKey, sessionKey])
+
+  return {
+    posts,
+    page,
+    hasMore,
+    loading,
+    error,
+    loadMore: () => {
+      setLoading(true)
+      setPage((prev) => prev + 1)
+    },
+    retry: () => {
+      setLoading(true)
+      setReloadKey((prev) => prev + 1)
+    },
+    // O feed fica 60 s em cache no servidor: inserir em vez de recarregar.
+    prepend: (post: PostDetail) => setPosts((prev) => [post, ...prev]),
+    remove: (postId: string) =>
+      setPosts((prev) => prev.filter((post) => post.id !== postId)),
+  }
 }
 
 function HomeInner() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const toast = useToast();
-  const [filtroLocal, setFiltroLocal] = useState<
-    'todos' | 'solicitacoes' | 'profissionais'
-  >('todos');
+  const { user, isLoading: authLoading } = useAuth()
+  const { role, roles, isLoading: roleLoading } = useAccountRole()
+  const searchParams = useSearchParams()
+  const showingCommunity = searchParams.get("filtro") === "profissionais"
 
-  const filtroFromUrl = useMemo(() => {
-    const filtroParam = searchParams?.get('filtro')?.toLowerCase() ?? '';
-    if (
-      filtroParam === 'solicitacoes' ||
-      filtroParam === 'profissionais' ||
-      filtroParam === 'todos'
-    ) {
-      return filtroParam as 'todos' | 'solicitacoes' | 'profissionais';
+  if (!authLoading && !roleLoading && !showingCommunity) {
+    if (role === "client") {
+      return <ClientHome userId={user?.id ?? null} userName={user?.name ?? ""} />
     }
-    return null;
-  }, [searchParams]);
+    if (role === "professional") {
+      return (
+        <ProfessionalHome
+          userId={user?.id ?? null}
+          userName={user?.name ?? ""}
+          canBecomeClient={!roles.includes("client")}
+        />
+      )
+    }
+  }
 
-  const filtro = filtroFromUrl ?? filtroLocal;
-  const { role: accountRole, isLoading: accountRoleLoading } = useAccountRole();
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const viewerUserId = useViewerUserId();
-  const videoFeed = useVideoFeedGallery();
-  const { syncFromPosts, registerLikeListener } = videoFeed;
+  return <CommunityHome />
+}
 
-  const [feedPosts, setFeedPosts] = useState<PostDetail[]>([]);
-  const [feedPagination, setFeedPagination] = useState<GlobalFeedPagination>({
-    page: 1,
-    limit: 50,
-  });
-  const [feedPage, setFeedPage] = useState(1);
-  const [feedReloadKey, setFeedReloadKey] = useState(0);
-  const [feedLoading, setFeedLoading] = useState(true);
-  const [feedLoadingMore, setFeedLoadingMore] = useState(false);
-  const [feedError, setFeedError] = useState<string | null>(null);
+function CommunityHome() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth()
+  const { role, roles, isLoading: roleLoading } = useAccountRole()
+  const viewerId = user?.id ?? null
+  const { syncFromPosts } = useVideoFeedGallery()
 
-  const [serviceRequests, setServiceRequests] = useState<MarketplaceServiceRequest[]>([]);
-  const [serviceRequestsPagination, setServiceRequestsPagination] =
-    useState<ServiceRequestPagination | null>(null);
-  const [serviceRequestsPage, setServiceRequestsPage] = useState(1);
-  const [serviceRequestsReloadKey, setServiceRequestsReloadKey] = useState(0);
-  const [serviceRequestsLoading, setServiceRequestsLoading] = useState(true);
-  const [serviceRequestsLoadingMore, setServiceRequestsLoadingMore] = useState(false);
-  const [serviceRequestsError, setServiceRequestsError] = useState<string | null>(null);
-  const [proposalDialogRequest, setProposalDialogRequest] = useState<{
-    id: string;
-    servico: string;
-  } | null>(null);
-  const [proposalSentIds, setProposalSentIds] = useState<Set<string>>(
-    () => new Set()
-  );
-  const [manageProposalsDialogRequest, setManageProposalsDialogRequest] = useState<{
-    id: string;
-    servico: string;
-  } | null>(null);
-  const [sidebarPanelOpen, setSidebarPanelOpen] = useState(false);
+  const urlFilter = searchParams.get("filtro")
+  const filter: Filter = FILTERS.find((item) => item === urlFilter) ?? "todos"
+  const setFilter = (next: Filter) =>
+    router.replace(next === "todos" ? "/" : `/?filtro=${next}`, { scroll: false })
+
+  const feed = useFeedPosts(viewerId ?? "visitante")
+
+  const [services, setServices] = useState<Service[]>([])
+  const [proposedIds, setProposedIds] = useState<Set<string>>(new Set())
+  const [servicesPage, setServicesPage] = useState(1)
+  const [servicesTotal, setServicesTotal] = useState(0)
+  const [servicesHasMore, setServicesHasMore] = useState(false)
+  const [servicesLoading, setServicesLoading] = useState(true)
+  const [servicesError, setServicesError] = useState<string | null>(null)
+  const [servicesReload, setServicesReload] = useState(0)
+
+  const [professionals, setProfessionals] = useState<PublicProfessional[]>([])
+  const [proposalFor, setProposalFor] = useState<Service | null>(null)
+  const [managing, setManaging] = useState<Service | null>(null)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function run() {
-      const token = getSessionToken();
-      const result = await fetchHomeFeed({
-        page: feedPage,
-        limit: 50,
-        token: token ?? undefined,
-      });
-
-      if (cancelled) return;
-
+    if (!role) return
+    let cancelled = false
+    void fetchHomeServices({
+      role,
+      viewerId,
+      page: servicesPage,
+      limit: SERVICES_LIMIT,
+    }).then((result) => {
+      if (cancelled) return
       if (result.success) {
-        const { posts, pagination } = result.data;
-        setFeedPosts((prev) => (feedPage === 1 ? posts : [...prev, ...posts]));
-        setFeedPagination(pagination);
-        setFeedError(null);
+        const { services: items, proposedServiceIds, total, hasMore } = result.data
+        setServices((prev) => {
+          if (servicesPage === 1) return items
+          const known = new Set(prev.map((item) => item.id))
+          return [...prev, ...items.filter((item) => !known.has(item.id))]
+        })
+        if (servicesPage === 1) setProposedIds(new Set(proposedServiceIds))
+        setServicesTotal(total)
+        setServicesHasMore(hasMore)
+        setServicesError(null)
       } else {
-        setFeedError(result.error);
-        if (feedPage === 1) {
-          setFeedPosts([]);
-        }
+        setServicesError(result.error)
       }
-
-      setFeedLoading(false);
-      setFeedLoadingMore(false);
-    }
-
-    void run();
+      setServicesLoading(false)
+    })
     return () => {
-      cancelled = true;
-    };
-  }, [feedPage, feedReloadKey]);
+      cancelled = true
+    }
+  }, [role, viewerId, servicesPage, servicesReload])
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function run() {
-      const token = getSessionToken();
-      const result = await fetchHomeServiceRequests({
-        page: serviceRequestsPage,
-        limit: 20,
-        token: token ?? undefined,
-      });
-
-      if (cancelled) return;
-
-      if (result.success) {
-        const { requests, pagination } = result.data;
-        setServiceRequests((prev) =>
-          serviceRequestsPage === 1 ? requests : [...prev, ...requests]
-        );
-        setServiceRequestsPagination(pagination ?? null);
-        setServiceRequestsError(null);
-      } else {
-        setServiceRequestsError(result.error);
-        if (serviceRequestsPage === 1) {
-          setServiceRequests([]);
-        }
+    let cancelled = false
+    void fetchProfessionals({ page: 1, limit: 4, onlyAvailable: true }).then(
+      (result) => {
+        if (!cancelled && result.success) setProfessionals(result.data.professionals)
       }
-
-      setServiceRequestsLoading(false);
-      setServiceRequestsLoadingMore(false);
-    }
-
-    void run();
+    )
     return () => {
-      cancelled = true;
-    };
-  }, [serviceRequestsPage, serviceRequestsReloadKey]);
-
-  const handleLoadMore = useCallback(() => {
-    setFeedLoadingMore(true);
-    setFeedPage((previousPage) => previousPage + 1);
-  }, []);
-
-  const handleRetryFeed = useCallback(() => {
-    setFeedError(null);
-    setFeedPage(1);
-    setFeedPosts([]);
-    setFeedLoading(true);
-    setFeedLoadingMore(false);
-    setFeedReloadKey((previousKey) => previousKey + 1);
-  }, []);
-
-  const handleRetryServiceRequests = useCallback(() => {
-    setServiceRequestsError(null);
-    setServiceRequestsPage(1);
-    setServiceRequests([]);
-    setServiceRequestsLoading(true);
-    setServiceRequestsLoadingMore(false);
-    setServiceRequestsReloadKey((previousKey) => previousKey + 1);
-  }, []);
-
-  const handleLoadMoreServiceRequests = useCallback(() => {
-    setServiceRequestsLoadingMore(true);
-    setServiceRequestsPage((previousPage) => previousPage + 1);
-  }, []);
-
-  const handlePostCreated = useCallback((post: PostRecord) => {
-    const detail = postRecordToPostDetail(post);
-    if (detail) {
-      setFeedPosts((prev) => {
-        const id = String(detail.id);
-        const rest = prev.filter((postItem) => String(postItem.id) !== id);
-        return [detail, ...rest];
-      });
+      cancelled = true
     }
-    setFeedPage(1);
-    setFeedReloadKey((previousKey) => previousKey + 1);
-    setFeedLoading(true);
-  }, []);
-
-  const handleServiceRequestCreated = useCallback(
-    (request: MarketplaceServiceRequest) => {
-      setServiceRequests((prev) => {
-        const rest = prev.filter((item) => item.id !== request.id);
-        return [request, ...rest];
-      });
-      setServiceRequestsPage(1);
-      setServiceRequestsReloadKey((previousKey) => previousKey + 1);
-      setServiceRequestsLoading(true);
-    },
-    []
-  );
-
-  const handleOpenProposalDialog = useCallback(
-    (serviceRequestId: string, servico: string) => {
-      const token = getSessionToken();
-      if (!token) {
-        router.push(`/auth/login?callbackUrl=${encodeURIComponent('/')}`);
-        return;
-      }
-      if (accountRole === 'client') {
-        toast.error('Apenas profissionais podem enviar propostas.');
-        return;
-      }
-      setProposalDialogRequest({ id: serviceRequestId, servico });
-    },
-    [accountRole, router, toast]
-  );
-
-  const handleProposalSuccess = useCallback((serviceRequestId: string) => {
-    setProposalSentIds((prev) => new Set(prev).add(serviceRequestId));
-    setServiceRequests((prev) =>
-      prev.map((item) =>
-        item.id === serviceRequestId
-          ? { ...item, has_my_proposal: true }
-          : item
-      )
-    );
-    setProposalDialogRequest(null);
-  }, []);
-
-  const handleOpenManageProposalsDialog = useCallback(
-    (serviceRequestId: string, servico: string) => {
-      const token = getSessionToken();
-      if (!token) {
-        toast.error("Inicie sessão para ver as propostas.");
-        return;
-      }
-      setManageProposalsDialogRequest({ id: serviceRequestId, servico });
-    },
-    [toast]
-  );
-
-  const handleProposalAccepted = useCallback((serviceRequestId: string) => {
-    setServiceRequests((prev) =>
-      prev.map((item) =>
-        item.id === serviceRequestId
-          ? { ...item, status: "matched", matched_professional_id: item.matched_professional_id }
-          : item
-      )
-    );
-    setServiceRequestsReloadKey((previousKey) => previousKey + 1);
-    setManageProposalsDialogRequest(null);
-  }, []);
-
-  const handleProposalRejected = useCallback((serviceRequestId: string) => {
-    setServiceRequests((prev) =>
-      prev.map((item) =>
-        item.id === serviceRequestId
-          ? {
-              ...item,
-              total_proposals: Math.max(0, Number(item.total_proposals) - 1),
-            }
-          : item
-      )
-    );
-  }, []);
-
-  const handleFeedPostUpdated = useCallback((detail: PostDetail) => {
-    setFeedPosts((prev) =>
-      prev.map((postItem) =>
-        String(postItem.id) === String(detail.id) ? detail : postItem
-      )
-    );
-  }, []);
-
-  const handleFeedPostDeleted = useCallback((deletedId: string) => {
-    setFeedPosts((prev) =>
-      prev.filter((postItem) => String(postItem.id) !== String(deletedId))
-    );
-  }, []);
-
-  const handleFeedLikeResult = useCallback(
-    (postId: string, data: LikePostResponse) => {
-      setFeedPosts((prev) =>
-        prev.map((postItem) =>
-          String(postItem.id) === String(postId)
-            ? {
-                ...postItem,
-                liked_by_me: data.liked,
-                stats: { ...postItem.stats, likes: data.total_likes },
-              }
-            : postItem
-        )
-      );
-    },
-    []
-  );
-
-  const handleFeedFollowResult = useCallback(
-    (authorUserId: string, data: FollowUserResponse) => {
-      setFeedPosts((prev) =>
-        prev.map((postItem) =>
-          postItem.user &&
-          String(postItem.user.id) === String(authorUserId)
-            ? { ...postItem, following_author: data.following }
-            : postItem
-        )
-      );
-    },
-    []
-  );
-
-  const handleContactClient = useCallback(
-    (sol: SolicitacaoFeedRow) => {
-      if (!isAuthenticated) {
-        toast.error('Inicie sessão para contactar o cliente.');
-        router.push('/auth/login');
-        return;
-      }
-
-      const clientId = sol.clientId?.trim();
-      if (!clientId) {
-        toast.error('Não foi possível identificar o cliente.');
-        return;
-      }
-
-      if (sameUserId(viewerUserId, clientId)) {
-        toast.error('Não pode contactar a sua própria solicitação.');
-        return;
-      }
-
-      const params = new URLSearchParams({
-        userId: clientId,
-        name: sol.nome?.trim() || 'Cliente',
-      });
-      if (sol.servico?.trim()) {
-        params.set('servico', sol.servico.trim());
-      }
-      if (sol.serviceRequestId?.trim()) {
-        params.set('requestId', sol.serviceRequestId.trim());
-      }
-
-      const messagesPath =
-        accountRole === 'professional' ? '/profissional/mensagens' : '/chat';
-      router.push(`${messagesPath}?${params.toString()}`);
-    },
-    [accountRole, isAuthenticated, router, toast, viewerUserId]
-  );
-
-  const handleContactProfessional = useCallback(
-    (prof: ProfissionalFeedRow) => {
-      if (!isAuthenticated) {
-        toast.error('Inicie sessão para contactar o profissional.');
-        router.push('/auth/login');
-        return;
-      }
-
-      const professionalId = prof.authorUserId?.trim();
-      if (!professionalId) {
-        toast.error('Não foi possível identificar o profissional.');
-        return;
-      }
-
-      if (sameUserId(viewerUserId, professionalId)) {
-        toast.error('Não pode contactar-se a si próprio.');
-        return;
-      }
-
-      const params = new URLSearchParams({
-        userId: professionalId,
-        name: prof.nome?.trim() || 'Profissional',
-      });
-      const messagesPath =
-        accountRole === 'professional' ? '/profissional/mensagens' : '/chat';
-      router.push(`${messagesPath}?${params.toString()}`);
-    },
-    [accountRole, isAuthenticated, router, toast, viewerUserId]
-  );
-
-  const solicitacoesRows: SolicitacaoFeedRow[] = useMemo(
-    () => serviceRequests.map(serviceRequestToSolicitacaoRow),
-    [serviceRequests]
-  );
-
-  const solicitacoesItems: FeedItem[] = useMemo(
-    () => solicitacoesRows.map(toSolicitacaoFeedItem),
-    [solicitacoesRows]
-  );
-
-  const profissionaisItemsApi: FeedItem[] = useMemo(
-    () =>
-      feedPosts.map((postItem) =>
-        toProfissionalFeedItem(postDetailToProfissionalFeedRow(postItem))
-      ),
-    [feedPosts]
-  );
-
-  /** Posts da API + solicitações de clientes. */
-  const todosItems = useMemo(
-    (): FeedItem[] => [...profissionaisItemsApi, ...solicitacoesItems],
-    [solicitacoesItems, profissionaisItemsApi]
-  );
-
-  const itemsParaMostrar: FeedItem[] = useMemo(() => {
-    switch (filtro) {
-      case 'solicitacoes':
-        return solicitacoesItems;
-      case 'profissionais':
-        return profissionaisItemsApi;
-      case 'todos':
-      default:
-        return todosItems;
-    }
-  }, [filtro, todosItems, solicitacoesItems, profissionaisItemsApi]);
-
-  const contarSolicitacoes =
-    serviceRequestsPagination?.total ?? serviceRequests.length;
-  const contarProfissionais =
-    feedPagination.total ?? feedPosts.length;
-
-  const contarTodos = contarSolicitacoes + contarProfissionais;
-
-  const hasMorePosts =
-    feedPagination.has_more === true ||
-    feedPagination.hasMore === true ||
-    (typeof feedPagination.total_pages === 'number' &&
-      feedPage < feedPagination.total_pages) ||
-    (typeof feedPagination.totalPages === 'number' &&
-      feedPage < feedPagination.totalPages);
+  }, [])
 
   useEffect(() => {
-    syncFromPosts(feedPosts, {
-      page: feedPage,
-      hasMore: hasMorePosts,
-    });
-  }, [feedPosts, feedPage, hasMorePosts, syncFromPosts]);
+    syncFromPosts(feed.posts, { page: feed.page, hasMore: feed.hasMore })
+  }, [feed.posts, feed.page, feed.hasMore, syncFromPosts])
 
-  useEffect(() => {
-    return registerLikeListener(handleFeedLikeResult);
-  }, [registerLikeListener, handleFeedLikeResult]);
+  const reloadServices = useCallback(() => {
+    setServicesPage(1)
+    setServicesReload((prev) => prev + 1)
+  }, [])
 
-  const hasMoreServiceRequests =
-    serviceRequestsPagination != null &&
-    serviceRequestsPagination.page < serviceRequestsPagination.pages;
+  // Sem sessão não há pedidos: a API não os lista publicamente.
+  const visibleServices = useMemo(() => (role ? services : []), [role, services])
 
-  const sidebarSolicitacaoRows = useMemo(
-    () => solicitacoesRows.slice(0, 3),
-    [solicitacoesRows]
-  );
+  const items = useMemo((): FeedItem[] => {
+    const postItems = feed.posts.map((post): FeedItem => ({
+      tipo: "profissional",
+      id: post.id,
+      data: postToFeedRow(post),
+    }))
+    const serviceItems = visibleServices.map((service): FeedItem => ({
+      tipo: "solicitacao",
+      id: service.id,
+      data: serviceToFeedRow(service),
+    }))
+    if (filter === "solicitacoes") return serviceItems
+    if (filter === "profissionais") return postItems
+    return [...postItems, ...serviceItems]
+  }, [feed.posts, visibleServices, filter])
 
-  const sidebarProfRows: ProfissionalFeedRow[] = useMemo(
-    () =>
-      feedPosts.length > 0
-        ? feedPosts.slice(0, 3).map(postDetailToProfissionalFeedRow)
-        : [],
-    [feedPosts]
-  );
+  const showsPosts = filter !== "solicitacoes"
+  const showsServices = filter !== "profissionais" && !!role
+  const loading =
+    (showsPosts && feed.loading) ||
+    (showsServices && servicesLoading) ||
+    (filter === "solicitacoes" && roleLoading)
+  const servicesLabel = role === "client" ? "Pedidos" : "Oportunidades"
+
+  const emptyMessage =
+    filter === "solicitacoes" && !role
+      ? "Inicie sessão como profissional para ver os pedidos dos clientes."
+      : filter === "solicitacoes"
+        ? role === "client"
+          ? "Ainda não publicou nenhum pedido."
+          : "Não há pedidos abertos neste momento."
+        : "Ainda não há publicações."
+
+  const filterClass = (active: boolean) =>
+    cn(
+      "flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+      active
+        ? "bg-primary text-primary-foreground"
+        : "bg-secondary text-secondary-foreground hover:bg-accent"
+    )
 
   return (
-    <div className="mt-4 justify-center items-center">
-      {/* Acesso ao resumo da sidebar em mobile/tablet (< lg) */}
+    <div className="mt-4">
       <button
         type="button"
-        onClick={() => setSidebarPanelOpen(true)}
-        className="fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-60 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-opacity hover:opacity-90 lg:hidden"
-        aria-label="Abrir resumo: profissionais, disponibilidade e métricas"
+        onClick={() => setSidebarOpen(true)}
+        className="fixed left-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-opacity hover:opacity-90 lg:hidden"
+        aria-label="Abrir resumo"
       >
         <PanelLeft className="size-5" aria-hidden />
       </button>
 
       <HomeSidebarPanel
-        open={sidebarPanelOpen}
-        onClose={() => setSidebarPanelOpen(false)}
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
         isAuthenticated={isAuthenticated}
         authLoading={authLoading}
-        accountRole={accountRole}
-        accountRoleLoading={accountRoleLoading}
-        userId={viewerUserId}
+        accountRole={role}
+        accountRoleLoading={roleLoading}
+        userId={viewerId}
       />
 
       <div className="flex items-start gap-6">
-        <aside
-          className="sticky top-20 z-10 hidden w-[342px] shrink-0 space-y-4 self-start lg:block"
-        >
+        <aside className="sticky top-20 z-10 hidden w-[342px] shrink-0 space-y-4 self-start lg:block">
           <HomeUserProfileCard />
           <HomeFindProfessionalCard variant="sidebar" />
-
-          {!authLoading &&
-          isAuthenticated &&
-          !accountRoleLoading &&
-          accountRole === 'professional' ? (
-            <HomeProfessionalAvailability userId={viewerUserId} />
-          ) : null}
-
-          {!authLoading &&
-          isAuthenticated &&
-          !accountRoleLoading &&
-          accountRole ? (
-            <HomeSidebarMetrics role={accountRole} userId={viewerUserId} />
-          ) : null}
+          {role === "professional" ? <HomeProfessionalAvailability /> : null}
+          {role ? <HomeSidebarMetrics role={role} userId={viewerId} /> : null}
         </aside>
 
         <main className="min-w-0 flex-1">
-          <div className="bg-card border border-border rounded-md">
-            <div className="px-2 py-2 sm:px-2">
+          <div className="rounded-md border border-border bg-card">
+            <div className="px-2 py-2">
               <HeroSection />
             </div>
 
-            <div className="mt-4 hidden space-y-4 md:block lg:hidden">
-              <HomeUserProfileCard />
-              {!accountRoleLoading && accountRole !== 'professional' ? (
-                <HomeFindProfessionalCard variant="banner" />
-              ) : null}
-            </div>
-
-            {!accountRoleLoading && accountRole === 'client' ? (
-              <div className="mt-4 mb-6 px-4 py-2 sm:px-6">
-                <ItemSolicitacaoCriar onSuccess={handleServiceRequestCreated} />
-              </div>
-            ) : null}
-
-            {!accountRoleLoading && accountRole === 'professional' ? (
-              <div className="mt-4 mb-6 px-4 py-2 sm:px-6">
-                <ItemPostCriar onSuccess={handlePostCreated} />
+            {role ? (
+              <div className="mt-2 mb-6 px-4 sm:px-6">
+                {role === "client" ? (
+                  <ItemSolicitacaoCriar
+                    onSuccess={(service) => {
+                      setServices((prev) => [service, ...prev])
+                      setServicesTotal((prev) => prev + 1)
+                    }}
+                  />
+                ) : (
+                  <ItemPostCriar onSuccess={feed.prepend} />
+                )}
               </div>
             ) : null}
 
             <div className="mt-2 px-4 sm:px-6">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-base font-semibold text-foreground">Filtro</h2>
-              </div>
-
+              <h2 className="mb-3 text-base font-semibold text-foreground">Ver</h2>
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setFiltroLocal('todos')}
-                  className={`flex-1 py-2 rounded-md text-sm font-medium cursor-pointer transition-colors ${filtro === 'todos'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-secondary text-secondary-foreground hover:bg-accent'
-                    }`}
+                  aria-pressed={filter === "todos"}
+                  onClick={() => setFilter("todos")}
+                  className={filterClass(filter === "todos")}
                 >
-                  Todos ({contarTodos})
+                  Todos
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFiltroLocal('solicitacoes')}
-                  aria-label={`Clientes (${contarSolicitacoes})`}
-                  className={`flex-1 flex items-center justify-center cursor-pointer gap-1 py-2 px-3 rounded-lg text-sm font-medium transition-colors ${filtro === 'solicitacoes'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-secondary text-secondary-foreground hover:bg-accent'
-                    }`}
+                  aria-pressed={filter === "solicitacoes"}
+                  aria-label={servicesLabel}
+                  onClick={() => setFilter("solicitacoes")}
+                  className={filterClass(filter === "solicitacoes")}
                 >
                   <Users size={16} aria-hidden />
-                  <span className="hidden md:inline">Clientes</span>
-                  <span>({contarSolicitacoes})</span>
+                  <span className="hidden md:inline">{servicesLabel}</span>
+                  {role ? <span>({servicesTotal})</span> : null}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFiltroLocal('profissionais')}
-                  aria-label={`Profissionais (${contarProfissionais})`}
-                  className={`flex-1 flex items-center justify-center cursor-pointer gap-1 py-2 px-3 rounded-lg text-sm font-medium transition-colors ${filtro === 'profissionais'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-secondary text-secondary-foreground hover:bg-accent'
-                    }`}
+                  aria-pressed={filter === "profissionais"}
+                  aria-label="Publicações"
+                  onClick={() => setFilter("profissionais")}
+                  className={filterClass(filter === "profissionais")}
                 >
                   <Briefcase size={16} aria-hidden />
-                  <span className="hidden md:inline">Profissionais</span>
-                  <span>({contarProfissionais})</span>
+                  <span className="hidden md:inline">Publicações</span>
                 </button>
               </div>
             </div>
 
-            <div className="px-4 sm:px-6">
-              {feedLoading &&
-              feedPosts.length === 0 &&
-              (filtro === 'todos' || filtro === 'profissionais') ? (
-                <HomeFeedSkeleton count={4} />
-              ) : serviceRequestsLoading &&
-                serviceRequests.length === 0 &&
-                (filtro === 'todos' || filtro === 'solicitacoes') ? (
-                <HomeFeedSkeleton count={4} />
-              ) : filtro === 'solicitacoes' &&
-                serviceRequestsError &&
-                serviceRequests.length === 0 ? (
-                <FeedErrorEmptyState
-                  message={serviceRequestsError}
-                  onRetry={handleRetryServiceRequests}
-                />
-              ) : feedError &&
-                feedPosts.length === 0 &&
-                (filtro === 'todos' || filtro === 'profissionais') ? (
-                <FeedErrorEmptyState message={feedError} onRetry={handleRetryFeed} />
-              ) : itemsParaMostrar.length > 0 ? (
-                <>
-                  {itemsParaMostrar.map((item) => (
-                    <div key={item.id} className="py-4">
-                      {item.tipo === 'solicitacao' ? (
-                        <SolicitacaoCliente
-                          {...item.data}
-                          showProposalAction={
-                            !isAuthenticated || accountRole === 'professional'
-                          }
-                          showManageProposalsAction={
-                            accountRole === 'client' &&
-                            sameUserId(viewerUserId, item.data.clientId)
-                          }
-                          hasMyProposal={
-                            item.data.hasMyProposal ||
-                            proposalSentIds.has(
-                              item.data.serviceRequestId ?? item.id
-                            )
-                          }
-                          proposalSent={proposalSentIds.has(
-                            item.data.serviceRequestId ?? item.id
-                          )}
-                          onSendProposal={() =>
-                            handleOpenProposalDialog(
-                              item.data.serviceRequestId ?? item.id,
-                              item.data.servico ?? 'Serviço'
-                            )
-                          }
-                          onViewProposals={() =>
-                            handleOpenManageProposalsDialog(
-                              item.data.serviceRequestId ?? item.id,
-                              item.data.servico ?? 'Serviço'
-                            )
-                          }
-                        />
-                      ) : (
-                        <ItemPostProfissonal
-                          {...item.data}
-                          onPostUpdated={handleFeedPostUpdated}
-                          onPostDeleted={handleFeedPostDeleted}
-                          onLikeResult={(likeData) =>
-                            handleFeedLikeResult(item.id, likeData)
-                          }
-                          onFollowResult={handleFeedFollowResult}
-                        />
-                      )}
-                    </div>
-                  ))}
-                  {filtro === 'profissionais' && hasMorePosts && (
-                    <div className="py-6">
-                      {feedLoadingMore ? (
-                        <div className="space-y-4">
-                          <div className="py-2">
-                            <HomeFeedPostSkeleton />
-                          </div>
-                          <div className="py-2">
-                            <HomeFeedPostSkeleton />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex justify-center">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={handleLoadMore}
-                          >
-                            Carregar mais publicações
-                          </Button>
-                        </div>
-                      )}
-                    </div>
+            <div className="px-4 pb-4 sm:px-6">
+              {items.map((item) => (
+                <div key={`${item.tipo}-${item.id}`} className="py-4">
+                  {item.tipo === "solicitacao" ? (
+                    <SolicitacaoCliente
+                      {...item.data}
+                      hasMyProposal={proposedIds.has(item.id)}
+                      onSendProposal={
+                        role === "professional"
+                          ? () =>
+                              setProposalFor(
+                                services.find((service) => service.id === item.id) ?? null
+                              )
+                          : undefined
+                      }
+                      onViewProposals={
+                        role === "client"
+                          ? () =>
+                              setManaging(
+                                services.find((service) => service.id === item.id) ?? null
+                              )
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    <ItemPostProfissonal {...item.data} onPostDeleted={feed.remove} />
                   )}
-                  {filtro === 'solicitacoes' && hasMoreServiceRequests && (
-                    <div className="py-6">
-                      {serviceRequestsLoadingMore ? (
-                        <div className="space-y-4">
-                          <div className="py-2">
-                            <HomeFeedPostSkeleton />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex justify-center">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={handleLoadMoreServiceRequests}
-                          >
-                            Carregar mais solicitações
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {filtro === 'todos' && (hasMorePosts || hasMoreServiceRequests) && (
-                    <div className="py-6">
-                      {feedLoadingMore || serviceRequestsLoadingMore ? (
-                        <div className="space-y-4">
-                          <div className="py-2">
-                            <HomeFeedPostSkeleton />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap justify-center gap-3">
-                          {hasMorePosts ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={handleLoadMore}
-                            >
-                              Carregar mais publicações
-                            </Button>
-                          ) : null}
-                          {hasMoreServiceRequests ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={handleLoadMoreServiceRequests}
-                            >
-                              Carregar mais solicitações
-                            </Button>
-                          ) : null}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="text-center py-12">
-                  <p className="text-muted-foreground">Nenhum item encontrado</p>
                 </div>
-              )}
+              ))}
+
+              {loading ? (
+                items.length === 0 ? (
+                  <HomeFeedSkeleton count={3} />
+                ) : (
+                  <HomeFeedPostSkeleton />
+                )
+              ) : null}
+
+              {!loading && showsPosts && feed.error ? (
+                <FeedErrorState message={feed.error} onRetry={feed.retry} />
+              ) : null}
+              {!loading && showsServices && servicesError ? (
+                <FeedErrorState
+                  message={servicesError}
+                  onRetry={() => {
+                    setServicesLoading(true)
+                    setServicesReload((prev) => prev + 1)
+                  }}
+                />
+              ) : null}
+
+              {!loading &&
+              items.length === 0 &&
+              !(showsPosts && feed.error) &&
+              !(showsServices && servicesError) ? (
+                <p className="py-12 text-center text-sm text-muted-foreground">
+                  {emptyMessage}
+                </p>
+              ) : null}
+
+              {!loading ? (
+                <div className="flex flex-wrap justify-center gap-3 empty:hidden">
+                  {showsPosts && feed.hasMore && !feed.error ? (
+                    <Button type="button" variant="outline" onClick={feed.loadMore}>
+                      Carregar mais publicações
+                    </Button>
+                  ) : null}
+                  {showsServices && servicesHasMore && !servicesError ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setServicesLoading(true)
+                        setServicesPage((prev) => prev + 1)
+                      }}
+                    >
+                      Carregar mais pedidos
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
-
-            {feedError && feedPosts.length > 0 ? (
-              <p className="text-sm text-destructive mt-4" role="alert">
-                {feedError}
-              </p>
-            ) : null}
-
-            {serviceRequestsError && serviceRequests.length > 0 ? (
-              <p className="text-sm text-destructive mt-4" role="alert">
-                {serviceRequestsError}
-              </p>
-            ) : null}
           </div>
         </main>
 
-        <aside
-          className="sticky top-20 z-10 hidden w-[342px] shrink-0 space-y-4 self-start lg:block"
-        >
-          {!authLoading && isAuthenticated && !accountRoleLoading && accountRole === 'professional' ? (
-            <HomeBecomeClientCard userId={viewerUserId} />
+        <aside className="sticky top-20 z-10 hidden w-[342px] shrink-0 space-y-4 self-start lg:block">
+          {role && !roles.includes("client") ? (
+            <HomeBecomeClientCard
+              onActivated={() => {
+                setServices([])
+                setServicesLoading(true)
+                reloadServices()
+              }}
+            />
           ) : null}
 
-          <div className="bg-card rounded-md border border-border">
-            <div className="p-4 border-b border-border">
-              <h3 className="text-base font-semibold">Profissionais recomendados</h3>
-            </div>
-            <div className="p-4 space-y-4">
-              {sidebarProfRows.length === 0 ? (
+          <div className="rounded-md border border-border bg-card">
+            <h3 className="border-b border-border p-4 text-base font-semibold">
+              Profissionais disponíveis
+            </h3>
+            <div className="space-y-4 p-4">
+              {professionals.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  As publicações do feed aparecem aqui quando existirem autores na lista.
+                  Ainda não há profissionais disponíveis.
                 </p>
               ) : (
-                sidebarProfRows.map((prof) => (
-                  <div key={prof.id} className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 bg-secondary rounded-full" />
-                      <div>
-                        <p className="font-medium text-xs">{prof.nome}</p>
-                        <p className="text-xs text-muted-foreground">{prof.titulo}</p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleContactProfessional(prof)}
-                      className="text-xs text-[#2b81e5] font-medium hover:text-[#2b81e5]/80 transition-colors cursor-pointer"
-                    >
-                      Contactar
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="bg-card rounded-md border border-border">
-            <div className="p-4 border-b border-border">
-              <h3 className="text-base font-semibold">Solicitações recentes</h3>
-            </div>
-            <div className="p-4 space-y-3">
-              {sidebarSolicitacaoRows.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  As solicitações de clientes aparecem aqui quando existirem.
-                </p>
-              ) : (
-                sidebarSolicitacaoRows.map((sol) => {
-                  const isOwnRequest = sameUserId(viewerUserId, sol.clientId);
-                  const canContact = !!sol.clientId?.trim() && !isOwnRequest;
-
+                professionals.map((professional) => {
+                  const avatarSrc = resolveUserAvatarUrl(professional.profile_photo_url)
                   return (
-                    <div
-                      key={sol.id}
-                      className="flex items-start justify-between gap-3"
-                    >
-                      <div className="min-w-0 flex-1 text-sm">
-                        <p className="font-medium text-xs truncate">{sol.nome}</p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {sol.servico} • {sol.bairro}
+                    <div key={professional.id} className="flex items-center gap-3">
+                      <Image
+                        src={avatarSrc}
+                        alt=""
+                        width={32}
+                        height={32}
+                        className="size-8 shrink-0 rounded-full bg-secondary object-cover"
+                        unoptimized={userAvatarSrcUnoptimized(avatarSrc)}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium">
+                          {professional.full_name}
                         </p>
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded-full inline-block mt-1 ${
-                            sol.prioridade === 'alta'
-                              ? 'bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400'
-                              : sol.prioridade === 'media'
-                                ? 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400'
-                                : 'bg-secondary text-secondary-foreground'
-                          }`}
-                        >
-                          {sol.prioridade === 'alta'
-                            ? 'Urgente'
-                            : sol.prioridade === 'media'
-                              ? 'Normal'
-                              : 'Baixa prioridade'}
-                        </span>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {professional.title ??
+                            categoryName(professional.category) ??
+                            "Profissional"}
+                        </p>
                       </div>
-                      {canContact ? (
-                        <button
-                          type="button"
-                          onClick={() => handleContactClient(sol)}
-                          className="shrink-0 text-xs text-[#2b81e5] font-medium hover:text-[#2b81e5]/80 transition-colors cursor-pointer"
-                        >
-                          Contactar
-                        </button>
-                      ) : null}
+                      <Link
+                        href={`/categoria-profissional/${professional.id}`}
+                        className="shrink-0 text-xs font-medium text-primary hover:underline"
+                      >
+                        Ver perfil
+                      </Link>
                     </div>
-                  );
+                  )
                 })
               )}
             </div>
@@ -911,32 +496,30 @@ function HomeInner() {
         </aside>
       </div>
 
-      {proposalDialogRequest ? (
+      {proposalFor ? (
         <ItemPropostaEnviar
-          serviceRequestId={proposalDialogRequest.id}
-          servico={proposalDialogRequest.servico}
-          open={!!proposalDialogRequest}
+          serviceId={proposalFor.id}
+          servico={proposalFor.title}
+          open
           onOpenChange={(open) => {
-            if (!open) setProposalDialogRequest(null);
+            if (!open) setProposalFor(null)
           }}
-          onSuccess={() => handleProposalSuccess(proposalDialogRequest.id)}
+          onSuccess={() => {
+            setProposedIds((prev) => new Set(prev).add(proposalFor.id))
+            setProposalFor(null)
+          }}
         />
       ) : null}
 
-      {manageProposalsDialogRequest ? (
+      {managing ? (
         <ItemPropostasGerir
-          serviceRequestId={manageProposalsDialogRequest.id}
-          servico={manageProposalsDialogRequest.servico}
-          open={!!manageProposalsDialogRequest}
+          serviceId={managing.id}
+          servico={managing.title}
+          open
           onOpenChange={(open) => {
-            if (!open) setManageProposalsDialogRequest(null);
+            if (!open) setManaging(null)
           }}
-          onProposalAccepted={() =>
-            handleProposalAccepted(manageProposalsDialogRequest.id)
-          }
-          onProposalRejected={() =>
-            handleProposalRejected(manageProposalsDialogRequest.id)
-          }
+          onChanged={reloadServices}
         />
       ) : null}
     </div>
@@ -945,8 +528,10 @@ function HomeInner() {
 
 export default function Home() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">A carregar…</div>}>
+    <Suspense
+      fallback={<div className="p-6 text-sm text-muted-foreground">A carregar…</div>}
+    >
       <HomeInner />
     </Suspense>
-  );
+  )
 }

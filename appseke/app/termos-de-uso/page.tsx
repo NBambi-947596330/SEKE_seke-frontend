@@ -1,8 +1,20 @@
 import Link from "next/link"
 
 export const metadata = {
-  title: "Termos de Uso | Seke",
+  title: "Termos de Uso",
   description: "Termos de uso da plataforma Seke",
+  alternates: { canonical: "/termos-de-uso" },
+  openGraph: {
+    title: "Termos de Uso | Seke",
+    description: "Termos de uso da plataforma Seke",
+    url: "/termos-de-uso",
+    type: "website" as const,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Termos de Uso | Seke",
+    description: "Termos de uso da plataforma Seke",
+  },
 }
 
 export default function TermosDeUsoPage() {

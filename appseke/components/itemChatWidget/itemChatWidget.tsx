@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/use-auth";
 import { listConversations } from "@/lib/chat-client";
+import { resolveMessagesBasePath } from "@/lib/chat-href";
 import { playChatNotificationSound } from "@/lib/chat-notification-sound";
 import { formatConversationTimestamp } from "@/lib/chat-format";
 import { resolveUserAvatarUrl, userAvatarSrcUnoptimized } from "@/lib/user-avatar";
@@ -16,12 +17,6 @@ import type { ChatConversation } from "@/types/chat";
 
 const POLL_MS = 60_000;
 const PREVIEW_LIMIT = 5;
-
-function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  const token = window.sessionStorage.getItem("auth_token");
-  return token && token.trim() ? token : null;
-}
 
 interface ItemChatWidgetProps {
   /** Número de mensagens não lidas (badge no bubble). Se omitido, é calculado pela API. */
@@ -55,11 +50,9 @@ export default function ItemChatWidget({
   const unreadSnapshotRef = useRef<Map<string, number> | null>(null);
 
   const load = useCallback(async (mode: "full" | "silent" = "silent") => {
-    const token = getStoredToken();
-    if (!token) return;
     if (mode === "full") setLoading(true);
     try {
-      const result = await listConversations(token, { limit: PREVIEW_LIMIT });
+      const result = await listConversations({ limit: PREVIEW_LIMIT });
       if (result.success) {
         const next = result.data.conversations.slice(0, PREVIEW_LIMIT);
         const snapshot = new Map(
@@ -88,7 +81,9 @@ export default function ItemChatWidget({
   useEffect(() => {
     if (!isAuthenticated) return;
     void load("silent");
-    const id = window.setInterval(() => void load("silent"), POLL_MS);
+    const id = window.setInterval(() => {
+      if (!document.hidden) void load("silent");
+    }, POLL_MS);
     return () => window.clearInterval(id);
   }, [isAuthenticated, load]);
 
@@ -182,7 +177,7 @@ export default function ItemChatWidget({
                       return (
                         <li key={conversation.id}>
                           <Link
-                            href={`/chat?conversation=${encodeURIComponent(conversation.id)}`}
+        href={`${resolveMessagesBasePath()}?conversation=${encodeURIComponent(conversation.id)}`}
                             onClick={() => setIsOpen(false)}
                             className="flex items-start gap-3 px-4 py-3 no-underline transition-colors hover:bg-card"
                           >
@@ -238,7 +233,7 @@ export default function ItemChatWidget({
           {/* Rodapé: acesso à página completa de mensagens */}
           <div className="shrink-0 border-t border-border bg-card p-3">
             <Link
-              href="/chat"
+          href={resolveMessagesBasePath()}
               onClick={() => setIsOpen(false)}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-primary px-3 py-2.5 text-sm font-bold tracking-[-0.14px] text-primary-foreground no-underline transition-colors hover:bg-primary/90"
             >

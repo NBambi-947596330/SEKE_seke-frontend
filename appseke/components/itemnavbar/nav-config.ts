@@ -5,7 +5,6 @@ import {
   Home,
   Send,
   User,
-  Users,
   type LucideIcon,
 } from "lucide-react"
 import type { AccountRole } from "@/lib/account-role"
@@ -38,16 +37,16 @@ export function getAppNavItems({
         id: "professionals",
         href: "/categoria-profissional",
         label: "Encontrar profissionais",
-        shortLabel: "Profissionais",
+        shortLabel: "Procurar",
         icon: Briefcase,
       })
     }
     if (role === "professional") {
       items.push({
         id: "active-requests",
-        href: "/?filtro=solicitacoes",
-        label: "Pedidos ativos",
-        shortLabel: "Pedidos",
+        href: "/oportunidades",
+        label: "Oportunidades",
+        shortLabel: "Oportunidades",
         icon: ClipboardList,
       })
       items.push({
@@ -61,7 +60,7 @@ export function getAppNavItems({
       items.push({
         id: "requests",
         href: "/solicitacoes",
-        label: "Solicitações",
+        label: "Pedidos",
         shortLabel: "Pedidos",
         icon: ClipboardList,
       })
@@ -85,17 +84,10 @@ export function getAppNavItems({
   } else {
     items.push(
       {
-        id: "requests",
-        href: "/?filtro=solicitacoes",
-        label: "Solicitações",
-        shortLabel: "Pedidos",
-        icon: Users,
-      },
-      {
         id: "professionals",
         href: "/categoria-profissional",
         label: "Encontrar profissionais",
-        shortLabel: "Profissionais",
+        shortLabel: "Procurar",
         icon: Briefcase,
       },
     )

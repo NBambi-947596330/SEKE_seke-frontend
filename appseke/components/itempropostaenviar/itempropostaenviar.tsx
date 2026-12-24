@@ -1,7 +1,8 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useState } from "react"
 import { Loader2, Send } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -14,24 +15,19 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/toaster"
-import { createProposal } from "@/lib/proposals-client"
-import type { Proposal } from "@/types/proposal"
-
-function getSessionToken(): string | null {
-  if (typeof window === "undefined") return null
-  return window.sessionStorage.getItem("auth_token")
-}
+import { submitProposal } from "@/lib/orders-client"
 
 export interface ItemPropostaEnviarProps {
-  serviceRequestId: string
+  serviceId: string
   servico?: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSuccess?: (proposal: Proposal) => void
+  /** Também chamado quando a proposta já existia. */
+  onSuccess: () => void
 }
 
 export function ItemPropostaEnviar({
-  serviceRequestId,
+  serviceId,
   servico,
   open,
   onOpenChange,
@@ -39,128 +35,84 @@ export function ItemPropostaEnviar({
 }: ItemPropostaEnviarProps) {
   const toast = useToast()
   const [price, setPrice] = useState("")
-  const [estimatedDuration, setEstimatedDuration] = useState("")
+  const [estimatedTime, setEstimatedTime] = useState("")
   const [message, setMessage] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
-  const resetForm = useCallback(() => {
-    setPrice("")
-    setEstimatedDuration("")
-    setMessage("")
-  }, [])
-
-  const handleOpenChange = useCallback(
-    (next: boolean) => {
-      if (!next) resetForm()
-      onOpenChange(next)
-    },
-    [onOpenChange, resetForm]
-  )
-
-  const handleSubmit = useCallback(async () => {
-    const token = getSessionToken()
-    if (!token) {
-      toast.error("Inicie sessão para enviar uma proposta.")
-      return
-    }
-
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
     const priceNum = Number(price.replace(/\s/g, "").replace(",", "."))
-    const durationNum = Number(estimatedDuration.replace(/\s/g, ""))
-
     if (!Number.isFinite(priceNum) || priceNum <= 0) {
       toast.error("Informe um preço válido.")
       return
     }
-
-    if (!Number.isFinite(durationNum) || durationNum <= 0) {
-      toast.error("Informe a duração estimada em minutos.")
-      return
-    }
-
     if (!message.trim()) {
       toast.error("Escreva uma mensagem para o cliente.")
       return
     }
 
     setSubmitting(true)
-    try {
-      const result = await createProposal(
-        serviceRequestId,
-        {
-          price: priceNum,
-          estimated_duration: durationNum,
-          message: message.trim(),
-        },
-        token
-      )
+    const result = await submitProposal({
+      service_id: serviceId,
+      price: priceNum,
+      message: message.trim(),
+      estimated_time: estimatedTime.trim() || undefined,
+    })
+    setSubmitting(false)
 
-      if (!result.success) {
-        toast.error(result.error)
-        return
-      }
-
+    if (result.success) {
       toast.success("Proposta enviada com sucesso.")
-      onSuccess?.(result.data)
-      handleOpenChange(false)
-    } catch {
-      toast.error("Erro de ligação. Tente novamente.")
-    } finally {
-      setSubmitting(false)
+      onSuccess()
+      return
     }
-  }, [
-    price,
-    estimatedDuration,
-    message,
-    serviceRequestId,
-    toast,
-    onSuccess,
-    handleOpenChange,
-  ])
+    toast.error(result.error)
+    if (result.statusCode === 409) onSuccess()
+  }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md gap-3">
-        <DialogHeader className="gap-1">
-          <DialogTitle className="text-base">Enviar proposta</DialogTitle>
-          <DialogDescription className="text-xs">
-            {servico
-              ? `Apresente a sua proposta para «${servico}».`
-              : "Apresente a sua proposta para esta solicitação."}
-          </DialogDescription>
-        </DialogHeader>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!submitting) onOpenChange(next)
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={(event) => void handleSubmit(event)} className="grid gap-4">
+          <DialogHeader className="gap-1">
+            <DialogTitle className="text-base">Enviar proposta</DialogTitle>
+            <DialogDescription className="text-xs">
+              {servico
+                ? `Apresente a sua proposta para «${servico}».`
+                : "Apresente a sua proposta para este pedido."}{" "}
+              Só pode enviar uma por pedido e não a pode editar depois.
+            </DialogDescription>
+          </DialogHeader>
 
-        <div className="space-y-3 py-1">
           <div className="space-y-1.5">
             <Label htmlFor="proposal-price" className="text-xs">
               Preço (Kz)
             </Label>
             <Input
               id="proposal-price"
-              type="number"
-              min={1}
-              step={1}
-              placeholder="150"
+              inputMode="decimal"
+              placeholder="Ex.: 15000"
               value={price}
-              onChange={(e) => setPrice(e.target.value)}
+              onChange={(event) => setPrice(event.target.value)}
               disabled={submitting}
-              className="h-9 text-sm"
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="proposal-duration" className="text-xs">
-              Duração estimada (minutos)
+            <Label htmlFor="proposal-time" className="text-xs">
+              Tempo estimado (opcional)
             </Label>
             <Input
-              id="proposal-duration"
-              type="number"
-              min={1}
-              step={1}
-              placeholder="120"
-              value={estimatedDuration}
-              onChange={(e) => setEstimatedDuration(e.target.value)}
+              id="proposal-time"
+              placeholder="Ex.: 2 horas"
+              maxLength={100}
+              value={estimatedTime}
+              onChange={(event) => setEstimatedTime(event.target.value)}
               disabled={submitting}
-              className="h-9 text-sm"
             />
           </div>
 
@@ -170,44 +122,34 @@ export function ItemPropostaEnviar({
             </Label>
             <Textarea
               id="proposal-message"
-              placeholder="Posso resolver"
+              placeholder="Explique como pode ajudar"
               rows={3}
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(event) => setMessage(event.target.value)}
               disabled={submitting}
-              className="text-sm min-h-[72px]"
             />
           </div>
-        </div>
 
-        <DialogFooter className="gap-2 sm:justify-end pt-1">
-          <button
-            type="button"
-            onClick={() => handleOpenChange(false)}
-            disabled={submitting}
-            className="inline-flex items-center justify-center text-muted-foreground text-xs font-medium py-1 px-3 h-9 rounded-full border border-border transition-colors hover:bg-accent disabled:opacity-60"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSubmit()}
-            disabled={submitting}
-            className="inline-flex items-center justify-center gap-1.5 bg-primary text-primary-foreground text-xs font-medium py-1 px-3 rounded-full h-9 transition-colors hover:opacity-90 disabled:opacity-60"
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="size-3 animate-spin" />
-                A enviar…
-              </>
-            ) : (
-              <>
-                <Send className="size-3" />
-                Enviar proposta
-              </>
-            )}
-          </button>
-        </DialogFooter>
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={submitting}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" size="sm" disabled={submitting}>
+              {submitting ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              ) : (
+                <Send className="size-3.5" aria-hidden />
+              )}
+              {submitting ? "A enviar…" : "Enviar proposta"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   )

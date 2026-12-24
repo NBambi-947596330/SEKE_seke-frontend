@@ -1,15 +1,28 @@
 "use client"
 
+import { useSyncExternalStore } from "react"
 import { useTheme } from "next-themes"
 import { Sun, Moon, Monitor } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
+const subscribe = () => () => {}
+/** false no servidor e na hidratação; true depois de montar. */
+function useMounted(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false
+  )
+}
+
 export function ThemeToggle() {
+  const mounted = useMounted()
   const { theme, setTheme } = useTheme()
+  const current = mounted ? theme : undefined
 
   const cycle = () => {
-    if (theme === "light") setTheme("dark")
-    else if (theme === "dark") setTheme("system")
+    if (current === "light") setTheme("dark")
+    else if (current === "dark") setTheme("system")
     else setTheme("light")
   }
 
@@ -20,12 +33,24 @@ export function ThemeToggle() {
       size="icon"
       onClick={cycle}
       className="size-9 cursor-pointer text-foreground hover:bg-accent"
-      title={theme === "light" ? "Tema claro" : theme === "dark" ? "Tema escuro" : "Tema do sistema"}
-      aria-label={theme === "light" ? "Mudar para tema escuro" : theme === "dark" ? "Mudar para tema do sistema" : "Mudar para tema claro"}
+      title={
+        current === "light"
+          ? "Tema claro"
+          : current === "dark"
+            ? "Tema escuro"
+            : "Tema do sistema"
+      }
+      aria-label={
+        current === "light"
+          ? "Mudar para tema escuro"
+          : current === "dark"
+            ? "Mudar para tema do sistema"
+            : "Mudar para tema claro"
+      }
     >
-      {theme === "light" ? (
+      {current === "light" ? (
         <Sun className="size-[18px]" aria-hidden />
-      ) : theme === "dark" ? (
+      ) : current === "dark" ? (
         <Moon className="size-[18px]" aria-hidden />
       ) : (
         <Monitor className="size-[18px]" aria-hidden />

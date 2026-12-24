@@ -11,8 +11,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  Heart,
-  Loader2,
   Play,
   Volume2,
   VolumeX,
@@ -293,16 +291,6 @@ function GallerySlideVideo({
   )
 }
 
-function formatActionCount(value: number): string {
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1).replace(".", ",").replace(/,0$/, "")} mi`
-  }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(1).replace(".", ",").replace(/,0$/, "")} mil`
-  }
-  return String(value)
-}
-
 export interface PostVideoGalleryProps {
   urls: string[]
   posterUrl?: string | null
@@ -310,12 +298,6 @@ export interface PostVideoGalleryProps {
   /** ID do post — com o provider global, abre o feed de todos os vídeos do sistema */
   postId?: string | null
   authorName?: string | null
-  authorAvatar?: string | null
-  liked?: boolean
-  likesCount?: number
-  liking?: boolean
-  onLike?: () => void
-  shareUrl?: string | null
   shareTitle?: string | null
 }
 
@@ -330,12 +312,6 @@ export function PostVideoGallery({
   className,
   postId,
   authorName,
-  authorAvatar,
-  liked = false,
-  likesCount = 0,
-  liking = false,
-  onLike,
-  shareUrl,
   shareTitle,
 }: PostVideoGalleryProps) {
   const videoFeed = useVideoFeedGalleryOptional()
@@ -363,14 +339,8 @@ export function PostVideoGallery({
           postId: String(postId),
           url: src,
           fallback: {
-            postId: String(postId),
-            url: src,
-            liked,
-            likesCount,
-            shareUrl: shareUrl?.trim() || `/posts/${postId}`,
             shareTitle: shareTitle?.trim() || "Publicação SEKE",
             authorName: authorName?.trim() || "Utilizador",
-            authorAvatar: authorAvatar ?? null,
           },
         })
         return
@@ -382,12 +352,8 @@ export function PostVideoGallery({
       videos,
       videoFeed,
       postId,
-      liked,
-      likesCount,
-      shareUrl,
       shareTitle,
       authorName,
-      authorAvatar,
     ]
   )
 
@@ -512,29 +478,6 @@ export function PostVideoGallery({
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-60 bg-gradient-to-t from-black/55 via-black/20 to-transparent px-3 pb-8 pt-16 md:pointer-events-auto md:static md:inset-auto md:bottom-auto md:bg-none md:px-0 md:pb-0 md:pt-0">
           <div className="flex items-end justify-end gap-3 md:block">
             <div className="pointer-events-auto flex shrink-0 flex-col items-center gap-5 md:gap-6">
-              <button
-                type="button"
-                onClick={() => onLike?.()}
-                disabled={liking || !onLike}
-                className="flex flex-col items-center gap-1 disabled:opacity-50 md:gap-1.5"
-                aria-label={liked ? "Retirar gosto" : "Gostar"}
-              >
-                {liking ? (
-                  <Loader2 className="size-8 animate-spin text-white" />
-                ) : (
-                  <Heart
-                    className={cn(
-                      "size-8 drop-shadow-md",
-                      liked ? "fill-[#FE2C55] text-[#FE2C55]" : "text-white"
-                    )}
-                    strokeWidth={liked ? 0 : 2}
-                  />
-                )}
-                <span className="text-xs font-semibold tabular-nums text-white drop-shadow">
-                  {formatActionCount(likesCount)}
-                </span>
-              </button>
-
               {postId ? (
                 <PostShareMenu
                   postId={postId}

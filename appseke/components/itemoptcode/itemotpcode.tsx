@@ -43,9 +43,7 @@ export function ItemOtpCode() {
                 if (typeof window !== "undefined") {
                     window.sessionStorage.setItem(PASSWORD_RESET_OTP_KEY, code)
                 }
-                toast.success("Código confirmado. Defina a nova senha.")
                 router.push("/auth/forgotpassword")
-                router.refresh()
             } finally {
                 setIsLoading(false)
             }

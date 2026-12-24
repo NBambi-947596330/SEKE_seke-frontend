@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Loader2 } from "lucide-react"
 import { SettingsSectionCard } from "@/components/settings/settings-ui"
+import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -14,71 +15,47 @@ import {
 import { toast } from "@/components/ui/toaster"
 import {
   ACCOUNT_ROLE_LABELS,
-  extractAccountRolesFromProfile,
   persistActiveAccountRole,
-  pickActiveAccountRole,
   type AccountRole,
 } from "@/lib/account-role"
-import { fetchProfile } from "@/lib/profile-client"
-import { useAuth } from "@/lib/use-auth"
-import { getStoredUserId } from "@/lib/viewer-user-id"
+import { addRole } from "@/lib/auth-client"
+import { useAccountRole } from "@/lib/use-account-role"
 
 export function AccountRoleSettingsCard() {
-  const { isAuthenticated } = useAuth()
-  const [roles, setRoles] = useState<AccountRole[]>([])
-  const [selected, setSelected] = useState<AccountRole | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!isAuthenticated) return
-
-    let cancelled = false
-
-    void (async () => {
-      const token = window.sessionStorage.getItem("auth_token")
-      if (!token) {
-        if (!cancelled) {
-          setError("Sessão inválida. Inicie sessão novamente.")
-          setIsLoading(false)
-        }
-        return
-      }
-
-      const result = await fetchProfile(token, getStoredUserId())
-      if (cancelled) return
-
-      if (!result.success) {
-        setError(result.error)
-        setIsLoading(false)
-        return
-      }
-
-      const available = extractAccountRolesFromProfile(result.data)
-      const active = pickActiveAccountRole(available)
-      setRoles(available)
-      setSelected(active)
-      setError(null)
-      setIsLoading(false)
-    })()
-
-    return () => {
-      cancelled = true
-    }
-  }, [isAuthenticated])
+  const { role: selected, roles, isLoading } = useAccountRole()
+  const [adding, setAdding] = useState(false)
 
   const handleChange = (value: string) => {
     if (value !== "client" && value !== "professional") return
     if (!roles.includes(value)) return
 
     persistActiveAccountRole(value)
-    setSelected(value)
     toast.success(
       `A passar a usar o perfil de ${ACCOUNT_ROLE_LABELS[value]}.`
     )
   }
 
   const singleRole = roles.length === 1
+  const missingRole: AccountRole | null = singleRole
+    ? roles[0] === "client"
+      ? "professional"
+      : "client"
+    : null
+
+  const handleAddRole = async (role: AccountRole) => {
+    setAdding(true)
+    const result = await addRole(role)
+    setAdding(false)
+    if (!result.success) {
+      toast.error(result.error)
+      return
+    }
+    toast.success(
+      role === "professional"
+        ? "Perfil profissional ativado. Complete-o na página de perfil."
+        : "Perfil de cliente ativado."
+    )
+  }
 
   return (
     <SettingsSectionCard
@@ -91,8 +68,6 @@ export function AccountRoleSettingsCard() {
             <Loader2 className="size-4 animate-spin" aria-hidden />
             A carregar os seus perfis…
           </div>
-        ) : error ? (
-          <p className="px-1 py-2 text-sm text-destructive">{error}</p>
         ) : roles.length === 0 ? (
           <p className="px-1 py-2 text-sm text-muted-foreground">
             Não encontrámos perfis associados a esta conta.
@@ -125,6 +100,18 @@ export function AccountRoleSettingsCard() {
                 ? "A sua conta só tem este perfil."
                 : "Pode alternar entre os perfis da sua conta a qualquer momento."}
             </p>
+            {missingRole ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={adding}
+                onClick={() => void handleAddRole(missingRole)}
+              >
+                {adding ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+                Ativar perfil de {ACCOUNT_ROLE_LABELS[missingRole].toLowerCase()}
+              </Button>
+            ) : null}
           </div>
         )}
       </div>

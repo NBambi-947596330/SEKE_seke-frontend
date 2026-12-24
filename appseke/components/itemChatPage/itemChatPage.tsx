@@ -17,14 +17,15 @@ import {
 import { playChatNotificationSound } from "@/lib/chat-notification-sound";
 import {
   archiveConversation,
-  createConversation,
   deleteMessage,
   listConversations,
   listMessages,
   markConversationRead,
+  openConversation,
   sendMessage,
   uploadChatMedia,
 } from "@/lib/chat-client";
+import { ConfirmDialog } from "@/components/confirm-dialog/confirm-dialog";
 import type { ChatConversation, ChatMessage } from "@/types/chat";
 
 import ChatComposer from "./chat-composer";
@@ -32,20 +33,15 @@ import ChatConversationHeader from "./chat-conversation-header";
 import ChatConversationList from "./chat-conversation-list";
 import ChatThread from "./chat-thread";
 
-const CONVERSATION_POLL_MS = 30_000;
-const MESSAGE_POLL_MS = 15_000;
+// Sem tempo real na API: sonda enquanto o separador estiver visível.
+const CONVERSATION_POLL_MS = 25_000;
+const MESSAGE_POLL_MS = 5_000;
 const PAGE_LIMIT = 50;
 
 /** Texto pré-preenchido ao iniciar uma conversa nova (editável pelo utilizador). */
 const NEW_CONVERSATION_DRAFT = "Olá, preciso de orçamento.";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
-
-function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null
-  const token = window.sessionStorage.getItem("auth_token")
-  return token && token.trim() ? token : null
-}
 
 /** Junta mensagens sem duplicar e mantém a ordem cronológica. */
 function mergeMessages(
@@ -119,6 +115,7 @@ export default function ItemChatPage({
   /** Estado de cada conversa aberta, indexado pelo id da conversa. */
   const [threads, setThreads] = useState<Record<string, ThreadState>>({});
   const [sending, setSending] = useState(false);
+  const [archiving, setArchiving] = useState<ChatConversation | null>(null);
 
   const targetUserId = searchParams.get("userId")?.trim() ?? "";
   const targetUserName = searchParams.get("name")?.trim() ?? "";
@@ -151,15 +148,9 @@ export default function ItemChatPage({
   /* ---------------------------------------------------------------------- */
 
   const loadConversations = useCallback(async (mode: "full" | "silent" = "silent") => {
-    const token = getStoredToken();
-    if (!token) {
-      setConversationsLoaded(true);
-      return;
-    }
-
     if (mode === "full") setConversationsFetching(true);
 
-    const result = await listConversations(token, {
+    const result = await listConversations({
       includeArchived: true,
       limit: PAGE_LIMIT,
     });
@@ -208,6 +199,7 @@ export default function ItemChatPage({
   useEffect(() => {
     if (!isAuthenticated) return;
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       void (async () => {
         await loadConversations("silent");
       })();
@@ -238,10 +230,7 @@ export default function ItemChatPage({
       conversationId: string,
       options: { before?: string | null; notify?: boolean } = {}
     ) => {
-      const token = getStoredToken();
-      if (!token) return;
-
-      const result = await listMessages(token, conversationId, {
+      const result = await listMessages(conversationId, {
         before: options.before ?? undefined,
         limit: PAGE_LIMIT,
       });
@@ -273,7 +262,8 @@ export default function ItemChatPage({
       updateThread(conversationId, (current) => ({
         ...current,
         messages: mergeMessages(current.messages, result.data.messages),
-        hasMore: result.data.hasMore,
+        // As sondagens só leem as mais recentes: não mexem na paginação.
+        hasMore: options.notify ? current.hasMore : result.data.hasMore,
         loaded: true,
         loadingMore: false,
         error: null,
@@ -284,7 +274,7 @@ export default function ItemChatPage({
       playChatNotificationSound();
 
       // A conversa está aberta — mantém o contador de não lidas a zero.
-      const read = await markConversationRead(token, conversationId);
+      const read = await markConversationRead(conversationId);
       if (!read.success) return;
       setConversations((prev) =>
         prev.map((conversation) =>
@@ -303,10 +293,7 @@ export default function ItemChatPage({
     void (async () => {
       await loadMessages(selectedId);
 
-      const token = getStoredToken();
-      if (!token) return;
-
-      const result = await markConversationRead(token, selectedId);
+      const result = await markConversationRead(selectedId);
       if (!result.success) return;
       setConversations((prev) =>
         prev.map((c) => (c.id === selectedId ? { ...c, unreadCount: 0 } : c))
@@ -318,6 +305,7 @@ export default function ItemChatPage({
   useEffect(() => {
     if (!selectedId) return;
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       void (async () => {
         await loadMessages(selectedId, { notify: true });
       })();
@@ -384,72 +372,37 @@ export default function ItemChatPage({
   }, []);
 
   /**
-   * Cria a conversa com um profissional (`POST create-conversation`) e passa a
-   * seleccioná-la. Devolve o id da conversa criada ou `null` em caso de erro.
+   * Abre (ou cria) a conversa com um utilizador e passa a seleccioná-la.
+   * Devolve o id da conversa ou `null` em caso de erro.
    */
   const createAndSelectConversation = useCallback(
     async (
-      professionalId: string,
+      userId: string,
       initialMessage?: string
     ): Promise<string | null> => {
-      const token = getStoredToken();
-      if (!token) return null;
-
-      const created = await createConversation(token, {
-        professionalId,
-        initialMessage,
-      });
-
+      const created = await openConversation(userId, initialMessage);
       if (!created.success) {
         toast.error(created.error);
         return null;
       }
 
-      setPendingTargetId(null);
-
-      // O token pode ter sido renovado no pedido anterior (401 → refresh),
-      // por isso voltamos a lê-lo ao storage.
-      const freshToken = getStoredToken() ?? token;
-      const list = await listConversations(freshToken, {
+      const list = await listConversations({
         includeArchived: true,
         limit: PAGE_LIMIT,
       });
-      if (!list.success) {
-        // A conversa foi criada na API, mas a lista não carregou.
-        if (created.data?.id) setSelectedId(created.data.id);
-        return created.data?.id ?? null;
-      }
+      if (list.success) setConversations(list.data.conversations);
 
-      setConversations(list.data.conversations);
-
-      const match =
-        (created.data?.id
-          ? list.data.conversations.find((c) => c.id === created.data?.id)
-          : null) ??
-        list.data.conversations.find((c) => c.participantId === professionalId);
-
-      if (match) {
-        setSelectedId(match.id);
-        return match.id;
-      }
-
-      if (created.data?.id) {
-        setSelectedId(created.data.id);
-        return created.data.id;
-      }
-
-      return null;
+      setPendingTargetId(null);
+      setSelectedId(created.data);
+      return created.data;
     },
     []
   );
 
-  const handleToggleArchive = useCallback(
+  const setConversationArchived = useCallback(
     async (conversation: ChatConversation) => {
-      const token = getStoredToken();
-      if (!token) return;
-
       const next = !conversation.archived;
-      const result = await archiveConversation(token, conversation.id, next);
+      const result = await archiveConversation(conversation.id, next);
       if (!result.success) {
         toast.error(result.error);
         return;
@@ -463,12 +416,18 @@ export default function ItemChatPage({
     []
   );
 
+  // Arquivar afeta as duas pessoas, por isso pede confirmação.
+  const handleToggleArchive = useCallback(
+    async (conversation: ChatConversation) => {
+      if (conversation.archived) await setConversationArchived(conversation);
+      else setArchiving(conversation);
+    },
+    [setConversationArchived]
+  );
+
   /** Envia uma mensagem de texto. Devolve `false` se o envio falhar. */
   const handleSendText = useCallback(
     async (content: string): Promise<boolean> => {
-      const token = getStoredToken();
-      if (!token) return false;
-
       // Primeira mensagem de uma conversa ainda não criada:
       // `POST create-conversation` recebe a mensagem como `initial_message`.
       if (pendingTargetId) {
@@ -507,7 +466,7 @@ export default function ItemChatPage({
       }));
       setSending(true);
 
-      const result = await sendMessage(token, {
+      const result = await sendMessage({
         conversationId,
         type: "text",
         content,
@@ -529,7 +488,7 @@ export default function ItemChatPage({
         ...current,
         messages: mergeMessages(
           current.messages.filter((m) => m.id !== tempId),
-          result.data ? [result.data] : [{ ...optimistic, pending: false }]
+          [result.data]
         ),
       }));
       void (async () => {
@@ -566,9 +525,6 @@ export default function ItemChatPage({
 
   const handleSendImage = useCallback(
     async (file: File, caption?: string): Promise<boolean> => {
-      const token = getStoredToken();
-      if (!token) return false;
-
       // Imagem como primeira mensagem: cria primeiro a conversa.
       let conversationId = selectedId;
       if (!conversationId) {
@@ -582,19 +538,17 @@ export default function ItemChatPage({
       }
 
       setSending(true);
-      const upload = await uploadChatMedia(token, file, conversationId);
+      const upload = await uploadChatMedia(file, conversationId);
       if (!upload.success) {
         setSending(false);
         toast.error(upload.error);
         return false;
       }
 
-      // O token pode ter sido renovado durante o upload (401 → refresh).
-      const freshToken = getStoredToken() ?? token;
-      const result = await sendMessage(freshToken, {
+      const result = await sendMessage({
         conversationId,
         type: "image",
-        mediaUrl: upload.data,
+        mediaId: upload.data,
         content: caption?.trim() || undefined,
       });
       setSending(false);
@@ -603,12 +557,10 @@ export default function ItemChatPage({
         toast.error(result.error);
         return false;
       }
-      if (result.data) {
-        updateThread(conversationId, (current) => ({
-          ...current,
-          messages: mergeMessages(current.messages, [result.data as ChatMessage]),
-        }));
-      }
+      updateThread(conversationId, (current) => ({
+        ...current,
+        messages: mergeMessages(current.messages, [result.data]),
+      }));
       void (async () => {
         await loadConversations("silent");
       })();
@@ -618,8 +570,6 @@ export default function ItemChatPage({
   );
 
   const handleSendLocation = useCallback(async () => {
-    const token = getStoredToken();
-    if (!token) return;
     // Localização como primeira mensagem: cria primeiro a conversa.
     let conversationId = selectedId;
     if (!conversationId) {
@@ -645,7 +595,7 @@ export default function ItemChatPage({
       // Cidade real a partir das coordenadas (fallback se o serviço falhar).
       const city = await getCityFromCoords(geo.coords);
 
-      const result = await sendMessage(token, {
+      const result = await sendMessage({
         conversationId,
         type: "location",
         content: "Estou aqui",
@@ -658,14 +608,10 @@ export default function ItemChatPage({
         toast.error(result.error);
         return;
       }
-      if (result.data) {
-        updateThread(conversationId, (current) => ({
-          ...current,
-          messages: mergeMessages(current.messages, [
-            result.data as ChatMessage,
-          ]),
-        }));
-      }
+      updateThread(conversationId, (current) => ({
+        ...current,
+        messages: mergeMessages(current.messages, [result.data]),
+      }));
       void (async () => {
         await loadConversations("silent");
       })();
@@ -676,11 +622,10 @@ export default function ItemChatPage({
 
   const handleDeleteMessage = useCallback(
     async (messageId: string) => {
-      const token = getStoredToken();
-      if (!token || !selectedId) return;
+      if (!selectedId) return;
       const conversationId = selectedId;
 
-      const result = await deleteMessage(token, messageId);
+      const result = await deleteMessage(messageId);
       if (!result.success) {
         toast.error(result.error);
         return;
@@ -805,7 +750,12 @@ export default function ItemChatPage({
 
               <ChatComposer
                 key={`composer-${selectedId}`}
-                disabled={!selectedId || sending}
+                disabled={!selectedId || sending || selected.archived}
+                placeholder={
+                  selected.archived
+                    ? "Restaure a conversa para enviar mensagens"
+                    : undefined
+                }
                 sending={sending}
                 onSendText={handleSendText}
                 onSendImage={handleSendImage}
@@ -871,11 +821,15 @@ export default function ItemChatPage({
               </div>
               <Button asChild size="sm" variant="outline">
                 <Link
-                  href={role === "profissional" ? "/solicitacoes" : "/pesquisa"}
+                  href={
+                    role === "profissional"
+                      ? "/?filtro=solicitacoes"
+                      : "/categoria-profissional"
+                  }
                 >
                   <Search className="h-4 w-4" aria-hidden />
                   {role === "profissional"
-                    ? "Ver solicitações"
+                      ? "Ver pedidos"
                     : "Procurar profissionais"}
                 </Link>
               </Button>
@@ -883,6 +837,20 @@ export default function ItemChatPage({
           )}
         </main>
       </div>
+
+      <ConfirmDialog
+        open={archiving !== null}
+        onOpenChange={(open) => {
+          if (!open) setArchiving(null);
+        }}
+        title="Arquivar conversa"
+        description="A conversa fica arquivada para as duas pessoas e ninguém pode enviar mensagens até ser restaurada."
+        confirmLabel="Arquivar"
+        onConfirm={() => {
+          if (archiving) void setConversationArchived(archiving);
+          setArchiving(null);
+        }}
+      />
     </div>
   );
 }

@@ -3,7 +3,6 @@
 import { useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
-  CalendarDays,
   Loader2,
   MapPin,
   RefreshCw,
@@ -15,12 +14,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ProvinceSelect } from "@/components/province-select/province-select";
 import { cn } from "@/lib/utils";
-import type { AvailabilityFilter } from "@/lib/professional-distance";
-import type { MarketplaceCategory } from "@/types/marketplace";
+import { CATEGORIES } from "@/lib/categories";
 
 export interface ProfessionalListFiltersProps {
-  categories: MarketplaceCategory[];
-  categoriesLoading: boolean;
   selectedCategoryId: string | null;
   onCategoryChange: (categoryId: string | null) => void;
   province: string;
@@ -33,8 +29,8 @@ export interface ProfessionalListFiltersProps {
   onMinPriceChange: (value: string) => void;
   maxPrice: string;
   onMaxPriceChange: (value: string) => void;
-  availability: AvailabilityFilter;
-  onAvailabilityChange: (value: AvailabilityFilter) => void;
+  onlyAvailable: boolean;
+  onOnlyAvailableChange: (value: boolean) => void;
   geoLoading: boolean;
   geoError: string | null;
   onRefreshLocation: () => void;
@@ -68,8 +64,6 @@ function FilterCard({
 }
 
 function FiltersContent({
-  categories,
-  categoriesLoading,
   selectedCategoryId,
   onCategoryChange,
   province,
@@ -82,8 +76,8 @@ function FiltersContent({
   onMinPriceChange,
   maxPrice,
   onMaxPriceChange,
-  availability,
-  onAvailabilityChange,
+  onlyAvailable,
+  onOnlyAvailableChange,
   geoLoading,
   geoError,
   onRefreshLocation,
@@ -113,45 +107,38 @@ function FiltersContent({
       ) : null}
 
       <FilterCard title="Categorias">
-        {categoriesLoading ? (
-          <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-            A carregar…
-          </div>
-        ) : (
-          <ul className="max-h-56 space-y-1 overflow-y-auto pr-1">
-            <li>
+        <ul className="max-h-56 space-y-1 overflow-y-auto pr-1">
+          <li>
+            <button
+              type="button"
+              onClick={() => onCategoryChange(null)}
+              className={cn(
+                "w-full rounded-lg px-3 py-2 text-left text-sm transition-colors",
+                selectedCategoryId === null
+                  ? "bg-primary/10 font-medium text-primary"
+                  : "text-foreground hover:bg-accent"
+              )}
+            >
+              Todas as categorias
+            </button>
+          </li>
+          {CATEGORIES.map((category) => (
+            <li key={category.id}>
               <button
                 type="button"
-                onClick={() => onCategoryChange(null)}
+                onClick={() => onCategoryChange(category.id)}
                 className={cn(
                   "w-full rounded-lg px-3 py-2 text-left text-sm transition-colors",
-                  selectedCategoryId === null
+                  selectedCategoryId === category.id
                     ? "bg-primary/10 font-medium text-primary"
                     : "text-foreground hover:bg-accent"
                 )}
               >
-                Todas as categorias
+                {category.icon} {category.name}
               </button>
             </li>
-            {categories.map((category) => (
-              <li key={category.id}>
-                <button
-                  type="button"
-                  onClick={() => onCategoryChange(category.id)}
-                  className={cn(
-                    "w-full rounded-lg px-3 py-2 text-left text-sm transition-colors",
-                    selectedCategoryId === category.id
-                      ? "bg-[#dceffd] font-medium text-[#2b81e5]"
-                      : "text-foreground hover:bg-accent"
-                  )}
-                >
-                  {category.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+          ))}
+        </ul>
       </FilterCard>
 
       <FilterCard title="Localização">
@@ -293,41 +280,15 @@ function FiltersContent({
       </FilterCard>
 
       <FilterCard title="Disponibilidade">
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              onAvailabilityChange(availability === "today" ? null : "today")
-            }
-            className={cn(
-              "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-2.5 text-sm font-medium transition-colors",
-              availability === "today"
-                ? "border-primary bg-primary/10 text-primary"
-                : "border-border bg-card text-foreground hover:bg-accent"
-            )}
-          >
-            <CalendarDays className="size-3.5 shrink-0" aria-hidden />
-            Hoje
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onAvailabilityChange(availability === "week" ? null : "week")
-            }
-            className={cn(
-              "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-2.5 text-sm font-medium transition-colors",
-              availability === "week"
-                ? "border-primary bg-primary/10 text-primary"
-                : "border-border bg-card text-foreground hover:bg-accent"
-            )}
-          >
-            <CalendarDays className="size-3.5 shrink-0" aria-hidden />
-            Semana
-          </button>
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Mostra apenas profissionais marcados como disponíveis.
-        </p>
+        <label className="flex cursor-pointer items-center gap-3 text-sm text-foreground">
+          <input
+            type="checkbox"
+            checked={onlyAvailable}
+            onChange={(e) => onOnlyAvailableChange(e.target.checked)}
+            className="size-4 rounded border-border"
+          />
+          Só profissionais disponíveis
+        </label>
       </FilterCard>
 
       {hasActiveFilters ? (

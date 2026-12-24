@@ -4,16 +4,17 @@ import { useEffect, useRef, useState, FormEvent } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { Search } from "lucide-react"
+import { SekeMark } from "@/components/auth/seke-mark"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useAccountRole } from "@/lib/use-account-role"
 import { useAuth } from "@/lib/use-auth"
 import { UserMenu } from "@/components/itemnavbar/user-menu"
-import { NavbarNotifications } from "@/components/navbar-notifications/navbar-notifications"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
 import { ExploreRightPanel } from "@/components/itemexploreseke/itemexploreseke"
 import { getAppNavItems } from "@/components/itemnavbar/nav-config"
 import { MobileBottomNav } from "@/components/itemnavbar/bottom-nav"
+import { RoleSwitch } from "@/components/itemnavbar/role-switch"
 
 export function Navbar() {
     const [exploreOpen, setExploreOpen] = useState(false)
@@ -100,8 +101,8 @@ export function Navbar() {
                 <div className="flex min-h-14 items-center gap-2 py-2 md:gap-2.5 sm:min-h-16 lg:gap-3">
                     {/* Logo */}
                     <div className="shrink-0">
-                        <Link href="/" className="flex items-center py-1">
-                            <span className="text-xl font-bold text-primary md:text-[1.35rem] lg:text-2xl">Logo</span>
+                        <Link href="/" className="flex items-center py-1" aria-label="Seke — página inicial">
+                            <SekeMark size="sm" />
                         </Link>
                     </div>
 
@@ -152,8 +153,8 @@ export function Navbar() {
 
                     {/* Ações à direita */}
                     <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 md:ml-0 md:gap-1.5 lg:gap-2">
+                        <RoleSwitch />
                         <ThemeToggle />
-                        <NavbarNotifications />
 
                         <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2">
                             {!isLoading && (

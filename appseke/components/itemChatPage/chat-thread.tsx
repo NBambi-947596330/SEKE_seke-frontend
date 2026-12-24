@@ -6,6 +6,7 @@ import {
   ArrowDown,
   Check,
   CheckCheck,
+  FileText,
   Loader2,
   MapPin,
   MessageSquareText,
@@ -15,6 +16,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MediaGallery, useServiceMediaUrls } from "@/components/orders/service-media";
 import { cn } from "@/lib/utils";
 import {
   formatMessageDayLabel,
@@ -22,6 +24,7 @@ import {
 } from "@/lib/chat-format";
 import { resolveUserAvatarUrl, userAvatarSrcUnoptimized } from "@/lib/user-avatar";
 import type { ChatMessage } from "@/types/chat";
+import type { ServiceMedia } from "@/types/api";
 
 interface ChatThreadProps {
   messages: ChatMessage[];
@@ -107,6 +110,58 @@ function buildGroups(
   }
 
   return groups;
+}
+
+/** Imagem do chat por bytes autenticados, com o visualizador interno. */
+function ChatPhoto({ mediaId, alt }: { mediaId: string; alt: string }) {
+  const [open, setOpen] = useState(false);
+  const media = useMemo<ServiceMedia[]>(
+    () => [{ id: mediaId, mime_type: "image/*", size_bytes: 0 }],
+    [mediaId]
+  );
+  const { urls, failed } = useServiceMediaUrls(media, "chat");
+  const url = urls[mediaId];
+
+  if (failed[mediaId]) {
+    return (
+      <span className="flex h-36 w-56 items-center justify-center px-3 text-xs opacity-80">
+        Imagem indisponível
+      </span>
+    );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        disabled={!url}
+        aria-label="Abrir imagem no visualizador"
+        className="block w-full cursor-zoom-in overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait"
+      >
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element -- blob autenticado local
+          <img
+            src={url}
+            alt={alt}
+            className="max-h-64 min-w-48 w-full object-cover"
+          />
+        ) : (
+          <span className="flex h-40 w-56 items-center justify-center bg-muted">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden />
+          </span>
+        )}
+      </button>
+      {open && url ? (
+        <MediaGallery
+          media={media}
+          mediaKind="chat"
+          title={alt}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
+  );
 }
 
 export default function ChatThread({
@@ -337,23 +392,46 @@ export default function ChatThread({
                               message.type === "image" ? "p-1" : "px-3.5 py-2"
                             )}
                           >
-                            {message.type === "image" && message.mediaUrl ? (
+                            {message.type === "image" && message.mediaId ? (
+                              <ChatPhoto
+                                mediaId={message.mediaId}
+                                alt={message.content || "Imagem enviada"}
+                              />
+                            ) : message.type === "image" ? (
+                              <span className="block px-2.5 py-1.5 text-xs opacity-80">
+                                Imagem indisponível
+                              </span>
+                            ) : null}
+
+                            {message.type === "video" && message.mediaUrl ? (
+                              <video
+                                src={message.mediaUrl}
+                                controls
+                                preload="metadata"
+                                className="max-h-64 w-full rounded-lg"
+                              />
+                            ) : null}
+
+                            {message.type === "audio" && message.mediaUrl ? (
+                              <audio
+                                src={message.mediaUrl}
+                                controls
+                                preload="metadata"
+                                className="w-full min-w-56"
+                              />
+                            ) : null}
+
+                            {message.type === "document" && message.mediaUrl ? (
                               <a
                                 href={message.mediaUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="block overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex items-center gap-1.5 text-sm font-semibold hover:underline"
                               >
-                                <Image
-                                  src={message.mediaUrl}
-                                  alt={message.content || "Imagem enviada"}
-                                  width={360}
-                                  height={360}
-                                  className="max-h-64 w-full object-cover"
-                                  unoptimized={userAvatarSrcUnoptimized(
-                                    message.mediaUrl
-                                  )}
-                                />
+                                <FileText className="h-4 w-4 shrink-0" aria-hidden />
+                                <span className="truncate">
+                                  {message.mediaFileName || "Abrir documento"}
+                                </span>
                               </a>
                             ) : null}
 

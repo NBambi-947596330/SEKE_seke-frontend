@@ -1,156 +1,64 @@
-"use client"
+import { startSession } from "@/lib/auth-client"
+import { ApiError, api, toOutcome, type Outcome } from "@/lib/seke-api"
+import type { Session } from "@/lib/session"
+import type { User } from "@/types/api"
 
-import { normalizeLoginResponse, type LoginOutcome } from "@/lib/auth-client"
+/** Caminho autorizado na API (`https://seke-seke.com/auth/google/callback`). */
+const CALLBACK_PATH = "/auth/google/callback"
+const STATE_KEY = "seke_google_state"
+/** O Google foi aberto a partir do registo: falta escolher o tipo de conta. */
+const FROM_REGISTER_KEY = "seke_google_from_register"
 
-const GOOGLE_CALLBACK_PATH = "/auth/callback"
-const REDIRECT_URI_KEY = "seke_google_redirect_uri"
-const REDIRECT_TARGET_KEY = "seke_google_redirect_target"
-
-/** Constrói o redirect_uri exato (deve coincidir com a whitelist do IAM/Google). */
-export function buildGoogleRedirectUri(origin?: string): string {
-  const base = (origin ?? (typeof window !== "undefined" ? window.location.origin : "")).replace(
-    /\/$/,
-    ""
-  )
-  return `${base}${GOOGLE_CALLBACK_PATH}`
+function redirectUri(): string {
+  return `${window.location.origin}${CALLBACK_PATH}`
 }
 
-/** Guarda o redirect_uri e o destino para usar após o regresso do Google. */
-export function rememberGoogleAuth(redirectUri: string, redirectTarget: string): void {
-  if (typeof window === "undefined") return
-  try {
-    window.sessionStorage.setItem(REDIRECT_URI_KEY, redirectUri)
-    window.sessionStorage.setItem(REDIRECT_TARGET_KEY, redirectTarget)
-  } catch {
-    /* ignore */
-  }
+/** Passo 1: obtém o endereço do Google e guarda o `state` para o confirmar no regresso. */
+export function startGoogleAuth(
+  options: { fromRegister?: boolean } = {}
+): Promise<Outcome<string>> {
+  return toOutcome(async () => {
+    const { url, state } = await api<{ url: string; state: string }>(
+      "iam-auth",
+      "oauth-google",
+      { auth: false, query: { sub: "url", redirect_uri: redirectUri() } }
+    )
+    window.sessionStorage.setItem(STATE_KEY, state)
+    if (options.fromRegister) window.sessionStorage.setItem(FROM_REGISTER_KEY, "1")
+    else window.sessionStorage.removeItem(FROM_REGISTER_KEY)
+    return url
+  })
 }
 
-export function readGoogleRedirectUri(origin?: string): string {
-  if (typeof window !== "undefined") {
-    try {
-      const stored = window.sessionStorage.getItem(REDIRECT_URI_KEY)
-      if (stored?.trim()) return stored.trim()
-    } catch {
-      /* ignore */
+/** Lê e apaga a indicação de que o login começou no registo. */
+export function takeGoogleFromRegister(): boolean {
+  const value = window.sessionStorage.getItem(FROM_REGISTER_KEY) === "1"
+  window.sessionStorage.removeItem(FROM_REGISTER_KEY)
+  return value
+}
+
+/** Passo 2: troca o `code` por uma sessão. */
+export function completeGoogleAuth(
+  code: string,
+  state: string
+): Promise<Outcome<User>> {
+  return toOutcome(async () => {
+    const expected = window.sessionStorage.getItem(STATE_KEY)
+    window.sessionStorage.removeItem(STATE_KEY)
+    if (!expected || expected !== state) {
+      throw new ApiError(
+        400,
+        "VALIDATION_ERROR",
+        "Pedido de login com Google inválido. Tente novamente."
+      )
     }
-  }
-  return buildGoogleRedirectUri(origin)
-}
-
-export function readGoogleRedirectTarget(): string {
-  if (typeof window === "undefined") return "/"
-  try {
-    const stored = window.sessionStorage.getItem(REDIRECT_TARGET_KEY)
-    if (stored?.trim()) return stored.trim()
-  } catch {
-    /* ignore */
-  }
-  return "/"
-}
-
-export function clearGoogleAuthState(): void {
-  if (typeof window === "undefined") return
-  try {
-    window.sessionStorage.removeItem(REDIRECT_URI_KEY)
-    window.sessionStorage.removeItem(REDIRECT_TARGET_KEY)
-  } catch {
-    /* ignore */
-  }
-}
-
-export type StartGoogleAuthOutcome =
-  | { success: true; url: string }
-  | { success: false; error: string }
-
-/**
- * Passo 1 do fluxo: obtém a URL de autorização do Google através do IAM
- * (`sub=url`) e guarda o contexto para usar no callback.
- */
-export async function startGoogleAuth(
-  redirectTarget = "/"
-): Promise<StartGoogleAuthOutcome> {
-  const redirectUri = buildGoogleRedirectUri()
-  rememberGoogleAuth(redirectUri, redirectTarget)
-
-  try {
-    const res = await fetch("/api/auth/google/url", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ redirectUri }),
-    })
-
-    const raw = (await res.json().catch(() => ({}))) as Record<string, unknown>
-
-    if (!res.ok) {
-      const message =
-        typeof raw.message === "string" && raw.message.trim()
-          ? raw.message
-          : "Não foi possível iniciar sessão com o Google."
-      return { success: false, error: message }
-    }
-
-    const url = typeof raw.url === "string" ? raw.url.trim() : ""
-    if (!url) {
-      return { success: false, error: "Resposta inválida do servidor de autenticação." }
-    }
-
-    return { success: true, url }
-  } catch {
-    return {
-      success: false,
-      error: "Erro de conexão. Verifique a sua internet e tente novamente.",
-    }
-  }
-}
-
-/**
- * Passo 2 do fluxo: troca o `code` do Google por uma sessão no IAM
- * (`sub=callback`) e devolve os tokens no formato de login.
- */
-export async function completeGoogleAuth(params: {
-  code: string
-  state?: string
-}): Promise<LoginOutcome> {
-  const redirectUri = readGoogleRedirectUri()
-
-  try {
-    const res = await fetch("/api/auth/google/callback", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code: params.code,
-        state: params.state,
-        redirectUri,
-      }),
-    })
-
-    const raw = await res.json().catch(() => ({}))
-
-    if (!res.ok) {
-      const record = raw as Record<string, unknown>
-      const message =
-        typeof record.message === "string" && record.message.trim()
-          ? record.message
-          : "Não foi possível concluir a sessão com o Google."
-      return { success: false, error: message, statusCode: res.status }
-    }
-
-    return { success: true, data: normalizeLoginResponse(raw) }
-  } catch {
-    return {
-      success: false,
-      error: "Erro de conexão. Verifique a sua internet e tente novamente.",
-    }
-  }
-}
-
-/** Verifica a disponibilidade do serviço OAuth do Google no IAM. */
-export async function checkGoogleAuthHealth(): Promise<boolean> {
-  try {
-    const res = await fetch("/api/auth/google/health", { cache: "no-store" })
-    return res.ok
-  } catch {
-    return false
-  }
+    return startSession(
+      await api<{ user: User } & Session>("iam-auth", "oauth-google", {
+        method: "POST",
+        auth: false,
+        query: { sub: "callback" },
+        body: { code, state, redirect_uri: redirectUri() },
+      })
+    )
+  })
 }

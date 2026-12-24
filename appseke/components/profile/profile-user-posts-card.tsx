@@ -6,10 +6,8 @@ import { useRouter } from "next/navigation"
 import {
   ArrowLeft,
   FileText,
-  Heart,
   ImageIcon,
   Loader2,
-  MessageCircle,
   Play,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -17,12 +15,7 @@ import { formatFeedDate } from "@/lib/feed-map"
 import { fetchPostsByUserId } from "@/lib/posts-client"
 import { userAvatarSrcUnoptimized } from "@/lib/user-avatar"
 import { cn } from "@/lib/utils"
-import type { UserPostListItem } from "@/types/post"
-
-function getSessionToken(): string | null {
-  if (typeof window === "undefined") return null
-  return window.sessionStorage.getItem("auth_token")
-}
+import type { PostDetail } from "@/types/post"
 
 function previewText(content: string, max = 280): string {
   const line = content.trim()
@@ -81,9 +74,10 @@ export function ProfileUserPostsPanel({
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [posts, setPosts] = useState<UserPostListItem[]>([])
+  const [posts, setPosts] = useState<PostDetail[]>([])
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
 
   const loadPosts = useCallback(
     async (nextPage: number, append: boolean) => {
@@ -97,11 +91,7 @@ export function ProfileUserPostsPanel({
       if (append) setLoadingMore(true)
       else setLoading(true)
 
-      const result = await fetchPostsByUserId(userId, {
-        token: getSessionToken(),
-        page: nextPage,
-        limit: 20,
-      })
+      const result = await fetchPostsByUserId(userId, nextPage, 20)
 
       if (!result.success) {
         setError(result.error)
@@ -115,9 +105,11 @@ export function ProfileUserPostsPanel({
       }
 
       setError(null)
-      setPosts((prev) => (append ? [...prev, ...result.data] : result.data))
+      const { posts: items, total: count, hasMore: more } = result.data
+      setPosts((prev) => (append ? [...prev, ...items] : items))
       setPage(nextPage)
-      setTotal(result.pagination?.total ?? result.data.length)
+      setTotal(count)
+      setHasMore(more)
       setLoading(false)
       setLoadingMore(false)
     },
@@ -129,8 +121,6 @@ export function ProfileUserPostsPanel({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadPosts(1, false)
   }, [loadPosts])
-
-  const hasMore = posts.length < total
 
   const shell = (children: ReactNode) => (
     <div className="rounded-2xl border border-border/45 bg-card p-5 text-card-foreground">
@@ -251,14 +241,6 @@ export function ProfileUserPostsPanel({
                   </span>
                   <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span>{formatFeedDate(post.created_at)}</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Heart className="size-3" aria-hidden />
-                      {post.likes_count}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <MessageCircle className="size-3" aria-hidden />
-                      {post.comments_count}
-                    </span>
                     {isVideo ? <span>Vídeo</span> : null}
                   </span>
                 </span>

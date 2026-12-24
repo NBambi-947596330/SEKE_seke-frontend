@@ -16,7 +16,8 @@ import { PasswordInput } from "@/components/ui/password-input"
 import { Label } from "@/components/ui/label"
 import { toast } from "@/components/ui/toaster"
 import { lightTheme } from "@/style/light"
-import { requestResetPassword } from "@/lib/auth-client"
+import { resetPasswordWithOtp } from "@/lib/auth-client"
+import { validatePassword } from "@/lib/validation"
 
 const PASSWORD_RESET_OTP_KEY = "password_reset_otp"
 const PASSWORD_RESET_EMAIL_KEY = "password_reset_email"
@@ -43,7 +44,6 @@ export function ItemForgotPassword() {
             e.preventDefault()
 
             const { email, otp } = readStoredResetData()
-            const trimmedPassword = newPassword.trim()
 
             if (!email) {
                 toast.error(
@@ -57,33 +57,31 @@ export function ItemForgotPassword() {
                 )
                 return
             }
-            if (!trimmedPassword) {
-                toast.error("Informe a nova senha.")
+            const passwordError = validatePassword(newPassword)
+            if (passwordError) {
+                toast.error(passwordError)
                 return
             }
-            if (trimmedPassword.length < 6) {
-                toast.error("A nova senha deve ter pelo menos 6 caracteres.")
-                return
-            }
-            if (trimmedPassword !== confirmPassword.trim()) {
+            if (newPassword !== confirmPassword) {
                 toast.error("As senhas não coincidem.")
                 return
             }
 
             setIsLoading(true)
             try {
-                const result = await requestResetPassword(
+                const result = await resetPasswordWithOtp(
                     email,
                     otp,
-                    trimmedPassword
+                    newPassword
                 )
                 if (!result.success) {
                     toast.error(result.error)
                     return
                 }
-                toast.success(result.message ?? "Senha atualizada com sucesso.")
+                window.sessionStorage.removeItem(PASSWORD_RESET_EMAIL_KEY)
+                window.sessionStorage.removeItem(PASSWORD_RESET_OTP_KEY)
+                toast.success("Senha atualizada. Inicie sessão com a nova senha.")
                 router.push("/auth/login")
-                router.refresh()
             } catch {
                 toast.error("Erro de ligação. Tente novamente.")
             } finally {

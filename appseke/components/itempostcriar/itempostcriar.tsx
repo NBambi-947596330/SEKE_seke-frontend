@@ -17,12 +17,14 @@ import { useToast } from "@/components/ui/toaster"
 import { useAuth } from "@/lib/use-auth"
 import { resolveUserAvatarUrl, userAvatarSrcUnoptimized } from "@/lib/user-avatar"
 import { cn } from "@/lib/utils"
-import { createPost, extractHashtagsFromContent } from "@/lib/posts-client"
-import type { PostRecord } from "@/types/post"
+import { MAX_POST_LENGTH, createPost } from "@/lib/posts-client"
+import {
+  ACCEPTED_IMAGES,
+  ACCEPTED_VIDEOS,
+  validateUpload,
+} from "@/lib/storage-client"
+import type { PostDetail } from "@/types/post"
 
-/** Limites de ficheiro aceites antes do upload. */
-const MAX_FILE_BYTES = 12 * 1024 * 1024
-const MAX_VIDEO_BYTES = 80 * 1024 * 1024
 const MAX_IMAGES = 10
 const MAX_VIDEOS = 10
 
@@ -47,8 +49,7 @@ function revokeMediaDrafts(drafts: MediaDraft[]) {
 }
 
 export interface ItemPostCriarProps {
-  /** Chamado após criar com sucesso (recebe o objeto `post` da API) */
-  onSuccess?: (post: PostRecord) => void
+  onSuccess?: (post: PostDetail) => void
   className?: string
 }
 
@@ -120,9 +121,9 @@ export function ItemPostCriar({ onSuccess, className }: ItemPostCriarProps) {
         return
       }
 
-      const tooLarge = files.find((file) => file.size > MAX_VIDEO_BYTES)
-      if (tooLarge) {
-        toast.error("Cada vídeo deve ter no máximo 80 MB.")
+      const problem = files.map(validateUpload).find(Boolean)
+      if (problem) {
+        toast.error(problem)
         return
       }
 
@@ -173,9 +174,9 @@ export function ItemPostCriar({ onSuccess, className }: ItemPostCriarProps) {
         return
       }
 
-      const tooLarge = files.find((file) => file.size > MAX_FILE_BYTES)
-      if (tooLarge) {
-        toast.error("Cada imagem deve ter no máximo 12 MB.")
+      const problem = files.map(validateUpload).find(Boolean)
+      if (problem) {
+        toast.error(problem)
         return
       }
 
@@ -223,51 +224,28 @@ export function ItemPostCriar({ onSuccess, className }: ItemPostCriarProps) {
     async (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault()
 
-      const fullContent = content
-      const trimmed = fullContent.trim()
-      if (!trimmed) {
-        toast.error("Escreva algo sobre o seu trabalho.")
-        return
-      }
+      const mediaFiles = (mediaType === "video" ? videoDrafts : imageDrafts).map(
+        (draft) => draft.file
+      )
 
-      const token =
-        typeof window !== "undefined"
-          ? window.sessionStorage.getItem("auth_token")
-          : null
-
-      if (!token) {
-        toast.error("Inicie sessão para publicar.")
+      if (!content.trim() && mediaFiles.length === 0) {
+        toast.error("Escreva algo ou anexe um ficheiro.")
         return
       }
 
       setIsLoading(true)
       try {
-        const mediaFiles: File[] =
-          mediaType === "video"
-            ? videoDrafts.map((draft) => draft.file)
-            : mediaType === "image"
-              ? imageDrafts.map((draft) => draft.file)
-              : []
-
-        const createPayload = {
-          content: fullContent,
-          visibility: "public" as const,
-          hashtags: extractHashtagsFromContent(fullContent),
-        }
-
-        const result = await createPost(createPayload, token, mediaFiles)
+        const result = await createPost(content, mediaFiles)
 
         if (result.success) {
           toast.success("Publicação criada com sucesso.")
           resetDraft()
           setOpen(false)
-          onSuccess?.(result.data.post)
+          onSuccess?.(result.data)
           return
         }
 
         toast.error(result.error)
-      } catch {
-        toast.error("Erro de ligação. Tente novamente.")
       } finally {
         setIsLoading(false)
       }
@@ -351,6 +329,7 @@ export function ItemPostCriar({ onSuccess, className }: ItemPostCriarProps) {
                 placeholder="Escreva a sua publicação..."
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
+                maxLength={MAX_POST_LENGTH}
                 rows={5}
                 disabled={mediaBusy}
                 className="min-h-[120px] resize-none text-base sm:min-h-[140px] sm:text-sm"
@@ -471,7 +450,7 @@ export function ItemPostCriar({ onSuccess, className }: ItemPostCriarProps) {
                     </span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={ACCEPTED_IMAGES}
                       multiple
                       className="sr-only"
                       onChange={onImageFileChange}
@@ -502,7 +481,7 @@ export function ItemPostCriar({ onSuccess, className }: ItemPostCriarProps) {
                     </span>
                     <input
                       type="file"
-                      accept="video/*"
+                      accept={ACCEPTED_VIDEOS}
                       multiple
                       className="sr-only"
                       onChange={onVideoFileChange}

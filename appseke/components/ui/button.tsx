@@ -10,16 +10,16 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-[#0457cb]",
+          "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow-md active:brightness-95",
         destructive:
           "bg-destructive text-white active:opacity-90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
-        buy: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-[#0457cb]",
+        buy: "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow-md active:brightness-95",
         outline:
-          "border-2 border-border bg-transparent text-foreground active:bg-accent",
+          "border-2 border-border bg-transparent text-foreground hover:bg-accent hover:text-accent-foreground active:bg-accent",
         secondary:
           "bg-secondary text-secondary-foreground active:bg-secondary/80",
         ghost:
-          "border-2 border-border/50 bg-transparent text-foreground active:bg-accent",
+          "border-2 border-border/50 bg-transparent text-foreground hover:bg-accent hover:text-accent-foreground active:bg-accent",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

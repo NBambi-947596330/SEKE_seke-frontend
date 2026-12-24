@@ -1,15 +1,15 @@
 "use client"
 
-import { useEffect, useMemo } from "react"
+import { useEffect } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { ProfileMarketplacePanels } from "@/components/profile/profile-marketplace-section"
+import { MyOrdersPanel } from "@/components/profile/profile-marketplace-section"
+import { ClientOrders } from "@/components/orders/client-orders"
+import { ProfessionalProposals } from "@/components/orders/professional-proposals"
 import { useAccountRole } from "@/lib/use-account-role"
-import { extractUserIdFromJwt } from "@/lib/jwt-user-id"
 import { useAuth } from "@/lib/use-auth"
-import { getStoredUserId } from "@/lib/viewer-user-id"
 
 interface MarketplacePageProps {
   mode: "client" | "professional"
@@ -17,8 +17,8 @@ interface MarketplacePageProps {
 
 const pageMeta = {
   client: {
-    title: "As minhas solicitações",
-    subtitle: "Acompanhe os serviços que solicitou e as propostas recebidas.",
+    title: "Os meus pedidos",
+    subtitle: "Acompanhe os serviços que pediu e as propostas recebidas.",
     wrongRoleTitle: "Esta área é para clientes",
     wrongRoleMessage:
       "Como profissional, gerencie as propostas que enviou na página de propostas.",
@@ -29,27 +29,17 @@ const pageMeta = {
     subtitle: "Pedidos de serviço aos quais enviou proposta e respetivo estado.",
     wrongRoleTitle: "Esta área é para profissionais",
     wrongRoleMessage:
-      "Como cliente, acompanhe as suas solicitações de serviço na página dedicada.",
-    wrongRoleLink: { href: "/solicitacoes", label: "Ir para solicitações" },
+      "Como cliente, acompanhe os seus pedidos de serviço na página dedicada.",
+    wrongRoleLink: { href: "/solicitacoes", label: "Ir para pedidos" },
   },
 } as const
 
 export function MarketplacePage({ mode }: MarketplacePageProps) {
   const router = useRouter()
-  const { isAuthenticated, isLoading: authLoading } = useAuth()
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth()
   const { role, isLoading: roleLoading } = useAccountRole()
 
-  const userId = useMemo(() => {
-    if (typeof window === "undefined") return null
-    const stored = getStoredUserId()
-    if (stored) return stored
-    const token = window.sessionStorage.getItem("auth_token")
-    if (token) return extractUserIdFromJwt(token)
-    return null
-  }, [])
-
   const meta = pageMeta[mode]
-  const isProfessional = mode === "professional"
   const expectedRole = mode
 
   useEffect(() => {
@@ -75,6 +65,14 @@ export function MarketplacePage({ mode }: MarketplacePageProps) {
   }
 
   const wrongRole = role != null && role !== expectedRole
+
+  if (mode === "client" && role === "client" && user) {
+    return <ClientOrders userId={user.id} />
+  }
+
+  if (mode === "professional" && role === "professional" && user) {
+    return <ProfessionalProposals userId={user.id} />
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 py-6 sm:py-8">
@@ -112,11 +110,7 @@ export function MarketplacePage({ mode }: MarketplacePageProps) {
         </div>
       ) : (
       <div className="border-y border-border bg-card py-4 sm:rounded-xl sm:border sm:p-6">
-          <ProfileMarketplacePanels
-            isProfessional={isProfessional}
-            userId={userId}
-            showSectionHeader={false}
-          />
+          <MyOrdersPanel role={mode} userId={user?.id ?? null} />
         </div>
       )}
     </div>

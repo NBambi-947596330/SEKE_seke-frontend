@@ -17,15 +17,7 @@ import { PasswordInput } from "@/components/ui/password-input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/components/ui/toaster"
 import { lightTheme } from "@/style/light"
-import { loginWithCredentials } from "@/lib/auth-client"
-import {
-  extractProfileTypeFromProfile,
-  persistActiveAccountRole,
-  resolveAccountRole,
-  type AccountRole,
-} from "@/lib/account-role"
-import { fetchProfile } from "@/lib/profile-client"
-import { extractUserIdFromJwt } from "@/lib/jwt-user-id"
+import { login } from "@/lib/auth-client"
 import { startGoogleAuth } from "@/lib/google-auth-client"
 
 function GoogleIcon({ className }: { className?: string }) {
@@ -67,59 +59,13 @@ export function ItemLogin() {
 
       setIsLoading(true)
       try {
-        const result = await loginWithCredentials({
-          email: trimmedEmail,
-          password,
-        })
-
-        if (result.success) {
-          if (typeof window !== "undefined") {
-            const token = result.data.token ?? result.data.accessToken
-            if (token) window.sessionStorage.setItem("auth_token", token)
-            if (result.data.refreshToken) {
-              window.sessionStorage.setItem(
-                "refresh_token",
-                result.data.refreshToken
-              )
-            }
-            const u = result.data.user
-            const apiUser = u as { user_id?: string; avatar?: string } | undefined
-            const resolvedId =
-              u?.id?.trim() ||
-              apiUser?.user_id?.trim() ||
-              (token ? extractUserIdFromJwt(token) : null) ||
-              ""
-            const userData = {
-              id: resolvedId,
-              user_id: resolvedId,
-              name: u?.name ?? trimmedEmail.split("@")[0],
-              email: u?.email ?? trimmedEmail,
-              image: apiUser?.avatar ?? u?.image,
-            }
-            window.sessionStorage.setItem("user_data", JSON.stringify(userData))
-
-            if (token) {
-              const profileOutcome = await fetchProfile(token, resolvedId)
-              let resolvedRole: AccountRole | null = null
-              if (profileOutcome.success) {
-                const profileType = extractProfileTypeFromProfile(profileOutcome.data)
-                resolvedRole = resolveAccountRole(profileType)
-              }
-              if (!resolvedRole) {
-                resolvedRole = resolveAccountRole(result.data.user?.profileType)
-              }
-              if (resolvedRole) persistActiveAccountRole(resolvedRole)
-            }
-          }
-          toast.success("Login realizado com sucesso.")
-          router.push(DEFAULT_REDIRECT)
-          router.refresh()
+        const result = await login(trimmedEmail, password)
+        if (!result.success) {
+          toast.error(result.error)
           return
         }
-
-        toast.error(result.error)
-      } catch {
-        toast.error("Erro de conexão. Verifique sua internet e tente novamente.")
+        toast.success("Login realizado com sucesso.")
+        router.push(DEFAULT_REDIRECT)
       } finally {
         setIsLoading(false)
       }
@@ -130,9 +76,9 @@ export function ItemLogin() {
   const handleGoogleSignIn = useCallback(async () => {
     setIsLoading(true)
     try {
-      const outcome = await startGoogleAuth(DEFAULT_REDIRECT)
+      const outcome = await startGoogleAuth()
       if (outcome.success) {
-        window.location.href = outcome.url
+        window.location.href = outcome.data
         return
       }
       toast.error(outcome.error)

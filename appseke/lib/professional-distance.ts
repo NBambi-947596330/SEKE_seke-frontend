@@ -1,38 +1,18 @@
-import type { GeoCoords } from "@/lib/geolocation"
 import { normalizeProvinceSearch } from "@/lib/angola-provinces"
-import type { ProfessionalListItem } from "@/types/professional"
+import type { GeoCoords } from "@/lib/geolocation"
+import type { PublicProfessional } from "@/types/api"
 
 const EARTH_RADIUS_KM = 6371
 
-function toNumber(value: string | number | null | undefined): number | null {
-  if (value == null || value === "") return null
-  const n = typeof value === "number" ? value : Number(value)
-  return Number.isFinite(n) ? n : null
-}
-
-export function getProfessionalCoords(
-  professional: ProfessionalListItem
-): GeoCoords | null {
-  const latitude = toNumber(professional.latitude)
-  const longitude = toNumber(professional.longitude)
-  if (latitude == null || longitude == null) return null
-  return { latitude, longitude }
-}
-
-export function haversineDistanceKm(
-  from: GeoCoords,
-  to: GeoCoords
-): number {
+function haversineDistanceKm(from: GeoCoords, to: GeoCoords): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180
   const dLat = toRad(to.latitude - from.latitude)
   const dLon = toRad(to.longitude - from.longitude)
-  const lat1 = toRad(from.latitude)
-  const lat2 = toRad(to.latitude)
-
   const a =
     Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2
-
+    Math.cos(toRad(from.latitude)) *
+      Math.cos(toRad(to.latitude)) *
+      Math.sin(dLon / 2) ** 2
   return EARTH_RADIUS_KM * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
@@ -42,93 +22,61 @@ export function formatDistanceKm(km: number): string {
   return `${Math.round(km)} km`
 }
 
-export type AvailabilityFilter = "today" | "week" | null
-
-export interface ApplyProfessionalFiltersInput {
-  items: ProfessionalListItem[]
-  categoryId?: string | null
-  province?: string
-  clientCoords?: GeoCoords | null
-  sortByNearest?: boolean
-  maxDistanceKm?: number
-  professionalCategoryIds?: Map<string, Set<string>>
-  minPrice?: number | null
-  maxPrice?: number | null
-  availability?: AvailabilityFilter
+export interface ProfessionalFilters {
+  category: string | null
+  province: string
+  minPrice: number | null
+  maxPrice: number | null
+  onlyAvailable: boolean
+  /** Posição do cliente; `null` quando não ordena por distância. */
+  near: GeoCoords | null
+  maxDistanceKm: number
 }
 
-export function applyProfessionalFilters({
-  items,
-  categoryId,
-  province,
-  clientCoords,
-  sortByNearest = false,
-  maxDistanceKm = 100,
-  professionalCategoryIds,
-  minPrice = null,
-  maxPrice = null,
-  availability = null,
-}: ApplyProfessionalFiltersInput): ProfessionalListItem[] {
-  let result = items.map((item) => ({ ...item }))
+export type ListedProfessional = PublicProfessional & { distance_km: number | null }
 
-  if (categoryId?.trim()) {
-    const id = categoryId.trim()
-    result = result.filter((pro) => {
-      if (pro.category_ids?.includes(id)) return true
-      const fromServices = professionalCategoryIds?.get(pro.id)
-      return fromServices?.has(id) ?? false
-    })
-  }
+/** Filtros que a API não aplica, ou aplica mal (província). */
+export function applyProfessionalFilters(
+  items: PublicProfessional[],
+  filters: ProfessionalFilters
+): ListedProfessional[] {
+  const province = normalizeProvinceSearch(filters.province)
+  const { near } = filters
 
-  const provinceQuery = province?.trim()
-  if (provinceQuery) {
-    const normalized = normalizeProvinceSearch(provinceQuery)
-    result = result.filter((pro) => {
-      const proProvince = pro.province?.trim()
-      if (!proProvince) return false
-      return normalizeProvinceSearch(proProvince).includes(normalized)
-    })
-  }
-
-  const hasMinPrice = typeof minPrice === "number" && Number.isFinite(minPrice)
-  const hasMaxPrice = typeof maxPrice === "number" && Number.isFinite(maxPrice)
-  if (hasMinPrice || hasMaxPrice) {
-    result = result.filter((pro) => {
-      const rate = toNumber(pro.hourly_rate)
-      if (rate == null) return false
-      if (hasMinPrice && rate < (minPrice as number)) return false
-      if (hasMaxPrice && rate > (maxPrice as number)) return false
+  const result = items
+    .filter((item) => {
+      if (filters.category && item.category !== filters.category) return false
+      if (filters.onlyAvailable && !item.is_available) return false
+      if (
+        province &&
+        !normalizeProvinceSearch(item.province ?? "").includes(province)
+      ) {
+        return false
+      }
+      if (filters.minPrice !== null || filters.maxPrice !== null) {
+        const rate = item.hourly_rate
+        if (rate === null) return false
+        if (filters.minPrice !== null && rate < filters.minPrice) return false
+        if (filters.maxPrice !== null && rate > filters.maxPrice) return false
+      }
       return true
     })
-  }
+    .map((item): ListedProfessional => ({
+      ...item,
+      distance_km:
+        near && item.latitude != null && item.longitude != null
+          ? haversineDistanceKm(near, {
+              ...near,
+              latitude: item.latitude,
+              longitude: item.longitude,
+            })
+          : null,
+    }))
 
-  if (availability === "today" || availability === "week") {
-    result = result.filter((pro) => pro.is_available === true)
-  }
-
-  if (clientCoords) {
-    result = result.map((pro) => {
-      const coords = getProfessionalCoords(pro)
-      if (!coords) return { ...pro, distance_km: null }
-      const distance_km = haversineDistanceKm(clientCoords, coords)
-      return { ...pro, distance_km }
-    })
-
-    if (sortByNearest) {
-      result.sort((a, b) => {
-        const da = a.distance_km ?? Number.POSITIVE_INFINITY
-        const db = b.distance_km ?? Number.POSITIVE_INFINITY
-        return da - db
-      })
-    }
-
-    if (sortByNearest && maxDistanceKm > 0 && clientCoords) {
-      result = result.filter(
-        (pro) =>
-          pro.distance_km == null || pro.distance_km <= maxDistanceKm
-      )
-    }
-  }
-
+  if (!near) return result
   return result
+    .filter(
+      (item) => item.distance_km === null || item.distance_km <= filters.maxDistanceKm
+    )
+    .sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity))
 }

@@ -14,13 +14,12 @@ import {
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Label } from "@/components/ui/label"
-import { Briefcase, User } from "lucide-react"
 import { useToast } from "@/components/ui/toaster"
-import { savePendingRegister } from "@/lib/register-pending"
+import { RegisterEmailExistsDialog } from "@/components/register-email-exists-dialog/register-email-exists-dialog"
+import { register } from "@/lib/auth-client"
+import { normalizePhone, validatePassword } from "@/lib/validation"
 import { lightTheme } from "@/style/light"
-import { cn } from "@/lib/utils"
 import { startGoogleAuth } from "@/lib/google-auth-client"
-import type { RegisterRole } from "@/types/auth"
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -41,9 +40,10 @@ export function ItemRegister() {
   const [phone, setPhone] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
-  const [role, setRole] = useState<RegisterRole | "">("")
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [existsOpen, setExistsOpen] = useState(false)
 
   const ensureTermsAccepted = useCallback(() => {
     if (acceptedTerms) return true
@@ -52,59 +52,66 @@ export function ItemRegister() {
   }, [acceptedTerms, toast])
 
   const handleSubmit = useCallback(
-    (e: React.FormEvent<HTMLFormElement>) => {
+    async (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault()
 
       if (!ensureTermsAccepted()) return
 
       const trimmedFullName = fullName.trim()
       const trimmedEmail = email.trim()
-      const trimmedPhone = phone.trim()
+      const normalizedPhone = normalizePhone(phone)
 
-      if (!trimmedFullName) {
-        toast.error("Digite o seu nome completo.")
+      if (trimmedFullName.length < 2 || trimmedFullName.length > 120) {
+        toast.error("O nome deve ter entre 2 e 120 caracteres.")
         return
       }
       if (!trimmedEmail) {
         toast.error("Digite o e-mail.")
         return
       }
-      if (!trimmedPhone) {
-        toast.error("Digite o telefone.")
+      if (!normalizedPhone) {
+        toast.error("Telefone inválido. Use 9 dígitos começados por 9.")
         return
       }
-      if (!password) {
-        toast.error("Digite a senha.")
+      const passwordError = validatePassword(password)
+      if (passwordError) {
+        toast.error(passwordError)
         return
       }
       if (password !== confirmPassword) {
         toast.error("A confirmação de senha não coincide.")
         return
       }
-      if (role !== "client" && role !== "professional") {
-        toast.error("Selecione se é cliente ou profissional.")
-        return
-      }
 
-      savePendingRegister({
+      setSubmitting(true)
+      const result = await register({
         full_name: trimmedFullName,
         email: trimmedEmail,
-        phone: trimmedPhone,
+        phone: normalizedPhone,
         password,
-        role,
       })
-      router.push("/auth/register/tipo-conta")
+      setSubmitting(false)
+      if (!result.success) {
+        toast.error(result.error)
+        return
+      }
+      if (!result.data) {
+        setExistsOpen(true)
+        return
+      }
+      // `replace`: voltar atrás não deve repetir o registo.
+      router.replace("/auth/register/tipo-conta")
     },
-    [fullName, email, phone, password, confirmPassword, role, router, toast, ensureTermsAccepted]
+    [fullName, email, phone, password, confirmPassword, router, toast, ensureTermsAccepted]
   )
 
   const handleGoogleSignUp = useCallback(async () => {
     if (!ensureTermsAccepted()) return
     setGoogleLoading(true)
     try {
-      const outcome = await startGoogleAuth("/")
+      const outcome = await startGoogleAuth({ fromRegister: true })
       if (outcome.success) {
-        window.location.href = outcome.url
+        window.location.href = outcome.data
         return
       }
       toast.error(outcome.error)
@@ -138,66 +145,10 @@ export function ItemRegister() {
         </CardDescription>
       </CardHeader>
       <CardContent className="pt-0">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="grid gap-1.5">
-            <Label htmlFor="role">Tipo de conta</Label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-labelledby="role">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={role === "professional"}
-                onClick={() => setRole("professional")}
-                className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-lg border-2 p-4 text-left transition-colors",
-                  role === "professional"
-                    ? "border-primary bg-primary/5"
-                    : "border-border bg-muted/50 hover:border-primary/50"
-                )}
-              >
-                <Briefcase
-                  className={cn(
-                    "mt-0.5 h-5 w-5 shrink-0",
-                    role === "professional" ? "text-primary" : "text-muted-foreground"
-                  )}
-                />
-                <span>
-                  <span className="block font-semibold text-foreground">
-                    Profissional
-                  </span>
-                  <span className="block text-sm text-muted-foreground">
-                    Ofereça os seus serviços
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={role === "client"}
-                onClick={() => setRole("client")}
-                className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-lg border-2 p-4 text-left transition-colors",
-                  role === "client"
-                    ? "border-primary bg-primary/5"
-                    : "border-border bg-muted/50 hover:border-primary/50"
-                )}
-              >
-                <User
-                  className={cn(
-                    "mt-0.5 h-5 w-5 shrink-0",
-                    role === "client" ? "text-primary" : "text-muted-foreground"
-                  )}
-                />
-                <span>
-                  <span className="block font-semibold text-foreground">
-                    Cliente
-                  </span>
-                  <span className="block text-sm text-muted-foreground">
-                    Contrate profissionais
-                  </span>
-                </span>
-              </button>
-            </div>
-          </div>
+        <form
+          onSubmit={(event) => void handleSubmit(event)}
+          className="flex flex-col gap-4"
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="grid gap-1.5 sm:col-span-2">
               <Label htmlFor="fullName">Nome completo</Label>
@@ -302,9 +253,9 @@ export function ItemRegister() {
             type="submit"
             className="w-full cursor-pointer text-white h-10 disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ backgroundColor: lightTheme.colors.primary }}
-            disabled={!acceptedTerms}
+            disabled={!acceptedTerms || submitting}
           >
-            Continuar
+            {submitting ? "A criar a conta…" : "Continuar"}
           </Button>
 
           <div className="relative w-full">
@@ -318,7 +269,7 @@ export function ItemRegister() {
             variant="ghost"
             className="w-full cursor-pointer h-10 gap-2 bg-muted/50 hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={handleGoogleSignUp}
-            disabled={!acceptedTerms || googleLoading}
+            disabled={!acceptedTerms || googleLoading || submitting}
           >
             <GoogleIcon className="h-5 w-5 shrink-0" />
             {googleLoading ? "A entrar…" : "Entrar com Google"}
@@ -332,6 +283,13 @@ export function ItemRegister() {
           </p>
         </form>
       </CardContent>
+      <RegisterEmailExistsDialog
+        open={existsOpen}
+        email={email}
+        onOpenChange={setExistsOpen}
+        onUseAnotherEmail={() => setExistsOpen(false)}
+        onGoToLogin={() => router.push("/auth/login")}
+      />
     </Card>
   )
 }

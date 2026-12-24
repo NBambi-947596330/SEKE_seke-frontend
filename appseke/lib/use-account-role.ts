@@ -1,94 +1,28 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useMemo } from "react"
 import {
-  ACCOUNT_ROLE_CHANGED_EVENT,
-  extractAccountRolesFromProfile,
-  getStoredPreferredAccountRole,
-  pickActiveAccountRole,
-  readStoredProfileType,
   resolveAccountRole,
-  syncProfileTypeInSession,
+  toAccountRoles,
   type AccountRole,
 } from "@/lib/account-role"
-import { fetchProfile } from "@/lib/profile-client"
-import { useAuth } from "@/lib/use-auth"
-import { getStoredUserId } from "@/lib/viewer-user-id"
+import { useSessionState } from "@/lib/use-auth"
 
 export type { AccountRole }
 
+/** Papel em uso e papéis da conta, tal como validados por `iam-auth/me`. */
 export function useAccountRole(): {
   role: AccountRole | null
+  roles: AccountRole[]
   isLoading: boolean
 } {
-  const { isAuthenticated, isLoading: authLoading } = useAuth()
-  const [role, setRole] = useState<AccountRole | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    const applyStoredRole = () => {
-      const fromStored = resolveAccountRole(readStoredProfileType())
-      if (fromStored) setRole(fromStored)
-    }
-
-    window.addEventListener(ACCOUNT_ROLE_CHANGED_EVENT, applyStoredRole)
-    return () => {
-      window.removeEventListener(ACCOUNT_ROLE_CHANGED_EVENT, applyStoredRole)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (authLoading) return
-
-    if (!isAuthenticated) {
-      setRole(null)
-      setIsLoading(false)
-      return
-    }
-
-    const storedType = readStoredProfileType()
-    const fromStored =
-      resolveAccountRole(storedType) ?? getStoredPreferredAccountRole()
-    if (fromStored) {
-      setRole(fromStored)
-      setIsLoading(false)
-      return
-    }
-
-    let cancelled = false
-
-    void (async () => {
-      const token = window.sessionStorage.getItem("auth_token")
-      if (!token) {
-        if (!cancelled) {
-          setRole(getStoredPreferredAccountRole())
-          setIsLoading(false)
-        }
-        return
-      }
-
-      const result = await fetchProfile(token, getStoredUserId())
-      if (cancelled) return
-
-      if (result.success) {
-        const available = extractAccountRolesFromProfile(result.data)
-        const nextRole = pickActiveAccountRole(available)
-        if (nextRole) syncProfileTypeInSession(nextRole)
-        setRole(nextRole)
-      } else {
-        setRole(getStoredPreferredAccountRole())
-      }
-
-      setIsLoading(false)
-    })()
-
-    return () => {
-      cancelled = true
-    }
-  }, [isAuthenticated, authLoading])
+  const { ready, hasToken, validated, user } = useSessionState()
+  const roles = useMemo(() => toAccountRoles(user?.roles), [user])
+  const role = hasToken ? resolveAccountRole(user?.profile_type) : null
 
   return {
     role,
-    isLoading: authLoading || isLoading,
+    roles: hasToken ? roles : [],
+    isLoading: !ready || (hasToken && !role && !validated),
   }
 }
